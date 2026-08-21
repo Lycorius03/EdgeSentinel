@@ -1,0 +1,12 @@
+{
+  // EdgeSentinel 项目 markdownlint 配置
+  // 说明：
+  // - MD013(line-length) 关闭：文档为中文，内联代码与路径使 80 字符上限不现实
+  // - MD060(table-column-style) 关闭：表格单元格常含内联代码中的 | 字符，
+  //   自动修复器会破坏单元格内容，且表格对齐属排版偏好而非错误
+  // - MD037(no-space-in-emphasis) 关闭：下划线前缀文件名（_style.py 等）在表格中
+  //   被误判为斜体标记，自动修复会删除合法空格
+  "MD013": false,
+  "MD060": false,
+  "MD037": false
+}

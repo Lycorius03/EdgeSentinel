@@ -1,0 +1,29 @@
+# 数据（本地研究数据，不提交）
+data/
+
+# 归档（本地历史，不提交）
+archive/
+
+# 过程产物（设计文档/计划，不污染 OSS 仓库）
+docs/superpowers/
+
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# 构建/部署输出
+build/
+logs/
+.tmp/
+
+# 模型/二进制（NN 已移除，模型资产在 archive/）
+*.tflite
+*.keras
+*.pt
+
+# 系统
+.DS_Store
+Thumbs.db
