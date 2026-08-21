@@ -11,7 +11,7 @@ import struct
 import sys
 from pathlib import Path
 
-from calibration.nis_consistency import NisConsistencyAnalyzer
+from udcat.calibration.nis_consistency import NisConsistencyAnalyzer
 
 # 与 firmware/data_collector.py 的 RECORD_STRUCT/FIELDS 严格对应（177 字节小端），改格式需同步两处
 RECORD_STRUCT = "<IBHBhBH" + "f" * 31 + "BBBB" + "f" * 9
@@ -122,6 +122,20 @@ def print_summary(records):
 
     print("[sd_parser] mean RAM=%.1fKB  mean FPS=%.1f" % (ram, fps))
     print("[sd_parser] FSM dist: %s" % fsm_str)
+    return {
+        "frame_count": n,
+        "detected_rate": det / n,
+        "mean_tracking_error_cx_px": gt_err,
+        "mean_final_confidence": conf,
+        "mean_uncertainty": u,
+        "mean_nis": nis,
+        "mean_rho_R1": r1,
+        "mean_rho_R5": r5,
+        "mean_ram_kb": ram,
+        "mean_fps": fps,
+        "fsm_distribution": fsm_dist,
+        "nis_consistency": nis_an,
+    }
 
 
 def main():
@@ -134,7 +148,28 @@ def main():
     out = args.out or (str(Path(args.input))[:-4] if str(Path(args.input)).endswith(".bin") else str(Path(args.input)))
     write_csv(records, out + ".csv")
     write_jsonl(records, out + ".jsonl")
-    print_summary(records)
+    summary = print_summary(records)
+    out_dir = Path(out).parent
+    (out_dir / "summary_statistics.json").write_text(
+        json.dumps(summary, indent=2, ensure_ascii=False), encoding="utf-8"
+    )
+    anomalies = {
+        "nis_over_gate_frames": [i for i, r in enumerate(records) if r["nis"] > 5.991],
+        "non_finite_frames": [i for i, r in enumerate(records)
+                              if any(isinstance(v, float) and not __import__("math").isfinite(v)
+                                     for v in r.values())],
+    }
+    (out_dir / "anomalies.json").write_text(
+        json.dumps(anomalies, indent=2), encoding="utf-8"
+    )
+    metadata_path = out_dir / "experiment_meta.json"
+    if not metadata_path.exists():
+        metadata_path.write_text(json.dumps({
+            "source": str(Path(args.input)),
+            "record_size_bytes": RECORD_SIZE,
+            "field_count": len(FIELDS),
+            "parser": "tools.parsing.sd_parser",
+        }, indent=2), encoding="utf-8")
     print("[sd_parser] wrote %s.csv / %s.jsonl" % (out, out))
     return 0 if records else 1
 

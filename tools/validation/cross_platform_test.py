@@ -49,7 +49,7 @@ if _PROJECT_ROOT not in sys.path:
 # likely an OpenMV environment without the file on its filesystem.
 # ---------------------------------------------------------------------------
 try:
-    from common.platform_compat import (
+    from udcat.core.platform_compat import (
         PlatformCompat,
         get_platform,
         is_windows,
@@ -371,10 +371,10 @@ def run_tests(quick: bool = False) -> int:
         ("cv_supplement.morphology",  "cv_supplement/morphology.py"),
         ("cv_supplement.contour_extractor","cv_supplement/contour_extractor.py"),
         ("cv_supplement.area_estimator","cv_supplement/area_estimator.py"),
-        ("calibration.stats_collector","calibration/stats_collector.py"),
-        ("calibration.distribution_plotter","calibration/distribution_plotter.py"),
-        ("calibration.calibrate_grammar_thresholds","calibration/calibrate_grammar_thresholds.py"),
-        ("calibration.nis_consistency",   "calibration/nis_consistency.py"),
+        ("udcat.calibration.stats_collector","src/udcat/calibration/stats_collector.py"),
+        ("udcat.calibration.distribution_plotter","src/udcat/calibration/distribution_plotter.py"),
+        ("udcat.calibration.calibrate_grammar_thresholds","src/udcat/calibration/calibrate_grammar_thresholds.py"),
+        ("udcat.calibration.nis_consistency",   "src/udcat/calibration/nis_consistency.py"),
         ("candidate_filter.color_score",   "candidate_filter/color_score.py"),
         ("candidate_filter.shape_score",   "candidate_filter/shape_score.py"),
         ("candidate_filter.cv_fallback",   "candidate_filter/cv_fallback.py"),

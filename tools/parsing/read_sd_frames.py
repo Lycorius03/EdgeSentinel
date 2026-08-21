@@ -12,7 +12,7 @@ import sys
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from openmv_repl import open_ser, raw_enter
+from tools.device.openmv_repl import open_ser, raw_enter
 
 HEX_LINE = re.compile(rb"^[0-9a-f]+$", re.MULTILINE)
 

@@ -16,7 +16,7 @@ import sys
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from openmv_repl import open_ser, raw_enter
+from tools.device.openmv_repl import open_ser, raw_enter
 
 FRAME_START_RE = re.compile(rb"FRAME:\d+")
 FRAME_END_RE = re.compile(rb"FRAMEEND")

@@ -1,0 +1,44 @@
+version: 1
+storage:
+  root: experiments/runs
+  raw_jsonl: frame_log.jsonl
+  raw_csv: frame_log.csv
+  metadata: experiment_meta.json
+  summary: summary_statistics.json
+  anomalies: anomalies.json
+presets:
+  b0_blob:
+    description: Blob-only baseline.
+    association: false
+    reacquisition: false
+    adaptive_compute: false
+  b1_blob_kalman:
+    description: Blob plus Kalman baseline.
+    association: false
+    reacquisition: false
+    adaptive_compute: false
+  b2_association:
+    description: Kalman plus multi-candidate association.
+    association: true
+    reacquisition: false
+    adaptive_compute: false
+  b3_identity:
+    description: Association with appearance and shape evidence.
+    association: true
+    reacquisition: false
+    adaptive_compute: false
+  b4_adaptive_roi:
+    description: Association with adaptive search window.
+    association: true
+    reacquisition: true
+    adaptive_compute: false
+  b5_progressive_reacquisition:
+    description: Association and progressive reacquisition.
+    association: true
+    reacquisition: true
+    adaptive_compute: false
+  full_udcat:
+    description: Full UDCAT closed loop.
+    association: true
+    reacquisition: true
+    adaptive_compute: true

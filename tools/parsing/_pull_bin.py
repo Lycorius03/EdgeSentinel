@@ -9,7 +9,7 @@ import sys
 import os
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from openmv_repl import open_ser, raw_enter, raw_exec
+from tools.device.openmv_repl import open_ser, raw_enter, raw_exec
 
 run_id = sys.argv[1] if len(sys.argv) > 1 else "4"
 out = sys.argv[2] if len(sys.argv) > 2 else ".tmp/run_%s.bin" % run_id
