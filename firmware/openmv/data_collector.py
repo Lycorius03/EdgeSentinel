@@ -13,6 +13,7 @@ import pyb
 import os
 import struct
 import gc
+import json
 
 from camera import init_camera, snapshot
 
@@ -409,6 +410,7 @@ def run(write_sd=True, scenario=DEFAULT_SCENARIO, mode=DEFAULT_MODE,
 
     exp_dir = None
     bin_path = None
+    jsonl_file = None
     if write_sd:
         ts = time.localtime()
         dir_name = "%04d%02d%02d_%02d%02d%02d" % (ts[0], ts[1], ts[2], ts[3], ts[4], ts[5])
@@ -420,6 +422,23 @@ def run(write_sd=True, scenario=DEFAULT_SCENARIO, mode=DEFAULT_MODE,
         try:
             os.mkdir(exp_dir)
             bin_path = exp_dir + "/frame.bin"
+            jsonl_file = open(exp_dir + "/frame_log.jsonl", "w")
+            with open(exp_dir + "/experiment_meta.json", "w") as meta_file:
+                json.dump({
+                    "schema_version": "openmv-frame-v1",
+                    "scenario": scenario,
+                    "mode": mode,
+                    "run_id": run_id,
+                    "record_size_bytes": RECORD_SIZE,
+                    "fields": FIELDS,
+                    "module_flags": MODULE_FLAGS,
+                    "storage": "OpenMV SD card raw binary; parse with tools/parsing/sd_parser.py",
+                }, meta_file)
+            with open(exp_dir + "/data_schema.json", "w") as schema_file:
+                json.dump({"schema_version": "openmv-frame-v1", "fields": FIELDS,
+                           "record_size_bytes": RECORD_SIZE,
+                           "null_policy": "unavailable measurements use zero only where the binary contract defines no sentinel"},
+                          schema_file)
         except OSError:
             # 存储不可写（无 SD 或无 /flash 空间）：自动降级为调试模式，避免采集循环崩溃。
             write_sd = False
@@ -464,6 +483,27 @@ def run(write_sd=True, scenario=DEFAULT_SCENARIO, mode=DEFAULT_MODE,
                          m["nis"], gated, m["final_confidence"]))
 
             if write_sd:
+                m["perception_backend"] = "classical_cv" if detector is None else "legacy_detector"
+                m["compute_action"] = "fixed_cv_collection"
+                m["compute_cost_ms"] = m["pipeline_ms"]
+                m["association_candidate_count"] = 1 if m["detected"] else 0
+                m["association_nis"] = m["nis"]
+                m["association_score"] = min(m["color_match"], m["shape_score"])
+                m["association_weight_position"] = 1.0
+                m["association_weight_motion"] = 0.0
+                m["association_weight_scale"] = 0.0
+                m["association_weight_appearance"] = 0.0
+                m["reacquisition_stage"] = ("track" if m["fsm_state"] == 1 else
+                                             "reacq" if m["fsm_state"] == 3 else "lost")
+                m["decision_state"] = m["reacquisition_stage"]
+                m["output_cx_offset"] = m["cx_offset"]
+                m["output_detected"] = bool(m["detected"])
+                m["output_area"] = m["area"]
+                m["output_uart_frame_hex"] = pack_frame(m["cx_offset"], m["detected"], m["area"]).hex()
+                m["resource_hardware_available"] = True
+                jsonl_file.write(json.dumps(m) + "\n")
+                if frame_count % FLUSH_EVERY == 0:
+                    jsonl_file.flush()
                 ring.push(pack_record(m))
                 if frame_count % FLUSH_EVERY == 0:
                     with open(bin_path, "ab") as f:
@@ -482,6 +522,8 @@ def run(write_sd=True, scenario=DEFAULT_SCENARIO, mode=DEFAULT_MODE,
             if tail:
                 with open(bin_path, "ab") as f:
                     f.write(tail)
+            if jsonl_file is not None:
+                jsonl_file.close()
             print("[Collector] done. total=%d frames -> %s" % (frame_count, bin_path))
 
 

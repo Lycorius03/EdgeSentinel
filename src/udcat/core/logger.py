@@ -1,4 +1,4 @@
-# 模块名: common.logger | 功能: Centralized logger for terminal output and file-based data recording | 所属系统: EdgeSentinel | 创建日期: 2026-07-21 | 最后修改: 2026-07-21
+"""Structured per-frame logger for reproducible UDCAT experiments."""
 import json
 import os
 import csv
@@ -34,7 +34,7 @@ class DataLogger:
     )
 
     def __init__(self, experiment_name: str = None, log_dir: str = None):
-        self._project_root = Path(__file__).parent.parent
+        self._project_root = Path(__file__).resolve().parents[3]
         if log_dir is None:
             timestamp = datetime.now().strftime("%Y-%m-%d_%H%M%S")
             name = experiment_name or "run"
@@ -46,11 +46,14 @@ class DataLogger:
         self._jsonl_path = self._log_dir / "frame_log.jsonl"
         self._meta_path = self._log_dir / "experiment_meta.json"
         self._anomalies_path = self._log_dir / "anomalies.json"
+        self._summary_path = self._log_dir / "summary_statistics.json"
+        self._schema_path = self._log_dir / "data_schema.json"
 
         self._csv_file = open(self._csv_path, "w", newline="", encoding="utf-8")
         self._csv_writer = csv.writer(self._csv_file)
         self._jsonl_file = open(self._jsonl_path, "w", encoding="utf-8")
         self._csv_header_written = False
+        self._csv_fields: List[str] = []
         self._anomalies: List[Dict] = []
         self._frame_count = 0
         self._start_time = time.time()
@@ -69,9 +72,12 @@ class DataLogger:
         # CSV output (flattened)
         flat = self._flatten(frame_data)
         if not self._csv_header_written:
-            self._csv_writer.writerow(list(flat.keys()))
+            self._csv_fields = list(flat.keys())
+            self._csv_writer.writerow(self._csv_fields)
             self._csv_header_written = True
-        self._csv_writer.writerow(list(flat.values()))
+        self._csv_writer.writerow([flat.get(key) for key in self._csv_fields])
+        self._csv_file.flush()
+        self._jsonl_file.flush()
 
         # Anomaly detection
         self._detect_anomaly(frame_data)
@@ -96,6 +102,15 @@ class DataLogger:
         }
         with open(self._anomalies_path, "w", encoding="utf-8") as f:
             json.dump(summary, f, cls=NumpyEncoder, ensure_ascii=False, indent=2)
+        with open(self._summary_path, "w", encoding="utf-8") as f:
+            json.dump({"total_frames": self._frame_count,
+                       "elapsed_seconds": elapsed,
+                       "average_fps": self._frame_count / max(elapsed, 0.001)},
+                      f, cls=NumpyEncoder, ensure_ascii=False, indent=2)
+        with open(self._schema_path, "w", encoding="utf-8") as f:
+            json.dump({"schema_version": "udcat-frame-v1", "fields": self._csv_fields,
+                       "null_policy": "null means unavailable; no silent imputation"},
+                      f, ensure_ascii=False, indent=2)
 
     def get_log_dir(self) -> Path:
         return self._log_dir

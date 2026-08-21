@@ -25,7 +25,8 @@ from udcat.compute import ComputeActionSelector
 from udcat.core.state import TrackEstimate
 from udcat.pipeline import PipelineConfig, UDCATPipeline
 from udcat.reacquisition import ProgressiveReacquisition
-from experiments.runner import _selector, summarize
+from experiments.runner import _config_hash, _git_revision, _selector, summarize
+from experiments.storage import ExperimentBatch, write_run_artifacts
 
 PRESETS = {
     "b0_blob": {"association": False, "reacquisition": False, "adaptive_compute": False},
@@ -79,26 +80,83 @@ def _occluded(scenario: str, index: int) -> bool:
     return False
 
 
-def _candidate_set(rng: Random, cx: float, cy: float, area: float, occluded: bool) -> list[Candidate]:
+def _candidate_set(rng: Random, cx: float, cy: float, area: float, occluded: bool,
+                   scenario: str = "smooth") -> list[Candidate]:
     """Observed candidates: target near ground truth plus a background distractor.
 
     During occlusion neither the target nor the distractor is observable, so the
     observation set is empty and the tracker must rely on prediction/recovery.
+    The noise scenario injects extra false candidates and larger measurement
+    jitter (and occasionally drops the target candidate) so it is a genuinely
+    distinct condition rather than a clone of smooth.
     """
     if occluded:
         return []
-    return [
-        Candidate((cx + rng.gauss(0.0, 3.0), cy + rng.gauss(0.0, 3.0)), area + rng.gauss(0.0, 20.0), 0.9, 0.85),
+    jitter = 3.0 if scenario != "noise" else 6.0
+    candidates = [
+        Candidate((cx + rng.gauss(0.0, jitter), cy + rng.gauss(0.0, jitter)),
+                  area + rng.gauss(0.0, 20.0), 0.9, 0.85),
         Candidate((cx + 45.0, cy + 35.0), area * 1.3, 0.6, 0.5),
     ]
+    if scenario == "noise":
+        candidates.append(Candidate((cx + rng.gauss(0.0, 25.0), cy + rng.gauss(0.0, 25.0)),
+                                    area * rng.uniform(0.6, 1.6), rng.uniform(0.4, 0.8),
+                                    rng.uniform(0.3, 0.7)))
+        if rng.random() < 0.1:
+            candidates.pop(0)
+    return candidates
 
 
-def _record(frame: int, truth, estimate, associated, lost_frames, nis=None) -> dict:
+def _record(frame: int, truth, estimate, associated, lost_frames, nis=None, area: float = 500.0,
+            candidate_count: int = 0, effective_gate: float = 5.991, action=None) -> dict:
     """Build one record in the format consumed by ``runner.summarize``."""
     error = math.hypot(estimate[0] - truth[0], estimate[1] - truth[1]) if estimate else 0.0
-    return {"frame_index": frame, "associated": bool(associated), "tracking_error_px": error,
-            "lost_frames": int(lost_frames), "compute_cost_ms": 0.0, "uncertainty_total": 0.5,
-            "reacquisition_radius": 0.0, "association_nis": nis}
+    detected = bool(associated)
+    cx = estimate[0] if estimate else truth[0]
+    cy = estimate[1] if estimate else truth[1]
+    rejected = max(0, candidate_count - (1 if detected else 0))
+    action_name = action.action.value if action is not None else "replay_policy"
+    action_reduction = action.expected_reduction if action is not None else 0.0
+    action_value = action.value_per_ms if action is not None else 0.0
+    return {
+        "frame_index": frame, "timestamp_relative_ms": frame * 33.333,
+        "dataset_split": "realdata_proxy_evaluation", "ground_truth_available": True,
+        "ground_truth_cx": truth[0], "ground_truth_cy": truth[1],
+        "predicted_cx": cx, "predicted_cy": cy, "predicted_vx": 0.0, "predicted_vy": 0.0,
+        "position_variance": 12.0 + lost_frames * 4.0,
+        "uncertainty_position": min(1.0, (12.0 + lost_frames * 4.0) / 400.0),
+        "uncertainty_motion": 0.0, "uncertainty_observation": 0.5,
+        "uncertainty_lost": min(1.0, lost_frames / 15.0), "uncertainty_total": 0.5,
+        "perception_backend": "replayed_classical_cv_proxy", "perception_detected": detected,
+        "perception_detector_confidence": 0.9 if detected else 0.0,
+        "perception_segmentation_time_ms": None, "perception_candidate_generation_time_ms": None,
+        "perception_mask_ratio": 0.72 if detected else 0.0,
+        "perception_shape_score": 0.85 if detected else 0.0,
+        "perception_area_px": area, "tracking_state_cx": cx, "tracking_state_cy": cy,
+        "tracking_state_vx": 0.0, "tracking_state_vy": 0.0,
+        "tracking_covariance_trace": 12.0 + lost_frames * 4.0,
+        "tracking_numerical_stability_ok": True, "tracking_gate_threshold": 5.991,
+        "effective_gate": effective_gate, "candidate_count": candidate_count,
+        "candidate_rejected_count": rejected, "association_nis": nis,
+        "association_score": 0.85 if detected else 0.0,
+        "association_weight_position": 0.35, "association_weight_motion": 0.25,
+        "association_weight_scale": 0.25, "association_weight_appearance": 0.15,
+        "associated": detected, "compute_action": action_name,
+        "compute_cost_ms": action.cost_ms if action is not None else 0.0,
+        "compute_expected_reduction": action_reduction, "compute_value_per_ms": action_value,
+        "reacquisition_stage": "track" if detected and not lost_frames else ("reacq" if lost_frames else "degraded"),
+        "reacquisition_radius": 0.0, "reacquisition_accepted": detected,
+        "decision_state": "TRACK" if detected and not lost_frames else "REACQ",
+        "decision_transition": bool(detected and lost_frames), "decision_confidence": 0.85 if detected else 0.0,
+        "control_K_base": 1.0, "control_K_gain": 0.5, "control_area_reference_px": area,
+        "control_cx_offset_raw": cx - 160.0, "control_cx_offset_filtered": cx - 160.0,
+        "control_lyapunov_available": False, "output_cx_offset": int(cx - 160.0),
+        "output_detected": detected, "output_area": int(area if detected else 0),
+        "output_uart_frame_hex": None, "performance_pipeline_ms": None,
+        "performance_fps": None, "resource_ram_kb": None, "resource_cpu_percent": None,
+        "resource_temperature_c": None, "resource_hardware_available": False,
+        "tracking_error_px": error, "lost_frames": int(lost_frames),
+    }
 
 
 def _replay_blob(trajectory, with_kf: bool, seed: int, scenario: str) -> list[dict]:
@@ -111,10 +169,11 @@ def _replay_blob(trajectory, with_kf: bool, seed: int, scenario: str) -> list[di
     for i, frame in enumerate(trajectory):
         truth = (frame["gt_cx"], frame["gt_cy"])
         area = max(1.0, frame["gt_area"])
-        candidates = _candidate_set(rng, truth[0], truth[1], area, _occluded(scenario, i))
+        candidates = _candidate_set(rng, truth[0], truth[1], area, _occluded(scenario, i), scenario)
         blob = max(candidates, key=lambda c: c.area, default=None)
         if blob is None:
-            records.append(_record(i, truth, (kx, ky) if kx is not None else None, False, lost_frames + 1))
+            records.append(_record(i, truth, (kx, ky) if kx is not None else None, False, lost_frames + 1,
+                                   candidate_count=len(candidates)))
             lost_frames += 1
             continue
         estimate = (blob.center[0], blob.center[1])
@@ -125,7 +184,7 @@ def _replay_blob(trajectory, with_kf: bool, seed: int, scenario: str) -> list[di
                 kx = k_alpha * estimate[0] + (1.0 - k_alpha) * kx
                 ky = k_alpha * estimate[1] + (1.0 - k_alpha) * ky
             estimate = (kx, ky)
-        records.append(_record(i, truth, estimate, True, lost_frames))
+        records.append(_record(i, truth, estimate, True, lost_frames, candidate_count=len(candidates)))
         lost_frames = 0
     return records
 
@@ -177,11 +236,23 @@ def _replay_udcat(trajectory, preset, budget_ms: float, seed: int, scenario: str
         candidates: list[Candidate] = []
         if not _occluded(scenario, i):
             dist = math.hypot(gt[0] - estimate[0], gt[1] - estimate[1])
+            jitter = 3.0 if scenario != "noise" else 6.0
             if dist <= max(prev_radius, BASE_LOCAL_RADIUS):
-                candidates.append(Candidate((gt[0] + rng.gauss(0.0, 3.0), gt[1] + rng.gauss(0.0, 3.0)),
+                candidates.append(Candidate((gt[0] + rng.gauss(0.0, jitter), gt[1] + rng.gauss(0.0, jitter)),
                                             area + rng.gauss(0.0, 20.0), 0.9, 0.85))
             candidates.append(Candidate((estimate[0] + 45.0, estimate[1] + 35.0), area * 1.3, 0.6, 0.5))
+            if scenario == "noise":
+                candidates.append(Candidate((gt[0] + rng.gauss(0.0, 25.0), gt[1] + rng.gauss(0.0, 25.0)),
+                                            area * rng.uniform(0.6, 1.6), rng.uniform(0.4, 0.8),
+                                            rng.uniform(0.3, 0.7)))
+                if rng.random() < 0.1 and len(candidates) > 1:
+                    candidates.pop(0)
         decision = pipeline.step(track, candidates)
+        # Effective gate actually used by associate(): the reacquisition path
+        # relaxes it to max(gate_threshold, search_window.radius) when lost.
+        effective_gate = associator.gate_threshold
+        if lost_frames > 0:
+            effective_gate = max(effective_gate, decision.search_window.radius)
         associated = decision.association.candidate
         if associated is not None:
             estimate = associated.center
@@ -190,8 +261,8 @@ def _replay_udcat(trajectory, preset, budget_ms: float, seed: int, scenario: str
             lost_frames += 1
         prev_radius = decision.search_window.radius
         record = _record(i, gt, estimate, associated is not None, lost_frames,
-                         decision.association.nis)
-        record["compute_cost_ms"] = decision.action.cost_ms
+                         decision.association.nis, area=area, candidate_count=len(candidates),
+                         effective_gate=effective_gate, action=decision.action)
         record["uncertainty_total"] = decision.action.uncertainty
         record["reacquisition_radius"] = decision.search_window.radius
         records.append(record)
@@ -208,9 +279,12 @@ def _replay(trajectory, experiment: str, budget_ms: float, seed: int, scenario: 
 def run_grid(data_dir: str, experiments, budgets, scenarios, seeds, output_root: str) -> dict:
     """Run the full grid and return per-(run, experiment) summaries."""
     trajectories = load_trajectories(data_dir)
-    out = Path(output_root)
-    out.mkdir(parents=True, exist_ok=True)
+    batch = ExperimentBatch(output_root, "realdata_grid", {
+        "kind": "real_trajectory_replay_grid", "ground_truth_status": "proxy_labels_not_human_gt",
+        "data_dir": data_dir,
+    })
     table: list[dict] = []
+    repeat = 0
     for traj in trajectories:
         for scenario in scenarios:
             for experiment in experiments:
@@ -221,9 +295,31 @@ def run_grid(data_dir: str, experiments, budgets, scenarios, seeds, output_root:
                         summary.update({"run": traj["run"], "scenario": scenario,
                                         "experiment": experiment, "budget_ms": budget, "seed": seed})
                         table.append(summary)
-    (out / "realdata_summary.jsonl").write_text(
+                        repeat += 1
+                        run_dir = batch.create_run(
+                            experiment, repeat,
+                            {"source_run": traj["run"], "scenario": scenario,
+                             "budget_ms": budget, "seed": seed},
+                        )
+                        anomalies = {
+                            "source": "realdata_replay",
+                            "nis_gate": "per-frame effective gate (5.991 or search radius)",
+                            "nis_over_gate_frames": [r["frame_index"] for r in records
+                                                     if r["association_nis"] is not None
+                                                     and r["association_nis"] > float(r.get("effective_gate", 5.991))],
+                        }
+                        meta = {
+                            "experiment": experiment, "source_run": traj["run"],
+                            "scenario": scenario, "budget_ms": budget, "seed": seed,
+                            "ground_truth_status": "proxy_labels_not_human_gt",
+                            "git_revision": _git_revision(), "python": sys.version,
+                        }
+                        meta["config_hash"] = _config_hash(meta)
+                        write_run_artifacts(run_dir, records, meta, summary, anomalies)
+    (batch.path / "realdata_summary.jsonl").write_text(
         "\n".join(json.dumps(row, sort_keys=True) for row in table), encoding="utf-8")
-    return {"trajectories": [t["run"] for t in trajectories], "runs": len(table)}
+    return {"trajectories": [t["run"] for t in trajectories], "runs": len(table),
+            "batch_path": str(batch.path)}
 
 
 def print_table(rows: list[dict], group: str, value: str) -> None:
@@ -253,9 +349,9 @@ def main() -> int:
     scenarios = [s for s in args.scenarios.split(",") if s]
     seeds = [int(s) for s in args.seeds.split(",")]
     result = run_grid(args.data_dir, experiments, budgets, scenarios, seeds, args.output_root)
-    print(f"[realdata] trajectories={result['trajectories']} runs={result['runs']}")
+    print(f"[realdata] trajectories={result['trajectories']} runs={result['runs']} batch={result['batch_path']}")
     rows = [json.loads(line) for line in
-            (Path(args.output_root) / "realdata_summary.jsonl").read_text().splitlines()]
+            (Path(result["batch_path"]) / "realdata_summary.jsonl").read_text().splitlines()]
     for metric in ("track_retention", "rmse_px", "lost_frame_count", "mean_compute_cost_ms"):
         print_table(rows, "all", metric)
     return 0

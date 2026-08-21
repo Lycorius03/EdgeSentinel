@@ -17,6 +17,7 @@ from pathlib import Path
 import cv2
 
 from udcat.perception import generate_candidates, segment_red
+from experiments.storage import ExperimentBatch, write_run_artifacts
 
 # Fixed HSV configuration shared by all scenarios (red double-hue band).
 CONFIG = {"hsv_h_range_1": (0, 10), "hsv_h_range_2": (170, 180),
@@ -26,6 +27,7 @@ CONFIG = {"hsv_h_range_1": (0, 10), "hsv_h_range_2": (170, 180),
 def benchmark(data_dir: str, sample: int, max_side: int, out_path: str) -> dict:
     """Sample images per scenario and aggregate candidate statistics."""
     rows: list[dict] = []
+    frame_records: list[dict] = []
     for scenario_dir in sorted(Path(data_dir).glob("p[0-9]*")):
         if not scenario_dir.is_dir():
             continue
@@ -35,7 +37,7 @@ def benchmark(data_dir: str, sample: int, max_side: int, out_path: str) -> dict:
         counts: list[int] = []
         max_areas: list[float] = []
         empty = 0
-        for img_path in images:
+        for frame_index, img_path in enumerate(images):
             img = cv2.imread(str(img_path))
             if img is None:
                 continue
@@ -48,6 +50,21 @@ def benchmark(data_dir: str, sample: int, max_side: int, out_path: str) -> dict:
             max_areas.append(max((c.area for c in candidates), default=0.0))
             if not candidates:
                 empty += 1
+            frame_records.append({
+                "frame_index": len(frame_records), "dataset_split": "static_calibration",
+                "source_image": str(img_path), "scenario": scenario,
+                "ground_truth_available": False, "perception_backend": "classical_cv",
+                "perception_detected": bool(candidates), "perception_candidate_count": len(candidates),
+                "perception_max_area_px": max((c.area for c in candidates), default=0.0),
+                "perception_mean_area_px": statistics.mean([c.area for c in candidates]) if candidates else 0.0,
+                "perception_empty": not bool(candidates), "perception_processing_time_ms": None,
+                "tracking_state_cx": None, "tracking_state_cy": None,
+                "tracking_nis": None, "compute_action": None, "compute_cost_ms": None,
+                "association_score": None, "reacquisition_stage": None,
+                "decision_state": "OBSERVATION_ONLY", "output_cx_offset": None,
+                "output_detected": None, "output_area": None, "performance_fps": None,
+                "resource_hardware_available": False,
+            })
         rows.append({
             "scenario": scenario,
             "images": len(images),
@@ -58,6 +75,23 @@ def benchmark(data_dir: str, sample: int, max_side: int, out_path: str) -> dict:
             "empty_rate": empty / len(images) if images else 1.0,
         })
     report = {"config": CONFIG, "scenarios": rows}
+    output_root = Path(out_path).parent
+    batch = ExperimentBatch(output_root, "perception_benchmark", {
+        "kind": "static_perception_benchmark", "data_dir": data_dir,
+    })
+    run_dir = batch.create_run("perception", 1, {"sample": sample, "max_side": max_side})
+    total = len(frame_records)
+    empty_count = sum(1 for record in frame_records if record["perception_empty"])
+    write_run_artifacts(run_dir, frame_records, {
+        "experiment": "perception_benchmark", "config": CONFIG,
+        "data_dir": data_dir, "sample": sample, "max_side": max_side,
+        "ground_truth_status": "not_available_static_images",
+    }, {"frame_count": total, "empty_rate": empty_count / max(1, total), "scenarios": rows},
+                        {"empty_frame_indices": [r["frame_index"] for r in frame_records if r["perception_empty"]]})
+    (batch.path / "perception_benchmark.json").write_text(
+        json.dumps({"config": CONFIG, "scenarios": rows, "run_directory": str(run_dir)},
+                   indent=2, ensure_ascii=False), encoding="utf-8")
+    Path(out_path).parent.mkdir(parents=True, exist_ok=True)
     Path(out_path).write_text(json.dumps(report, indent=2, ensure_ascii=False), encoding="utf-8")
     return report
 
