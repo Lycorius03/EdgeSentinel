@@ -2,19 +2,20 @@
 
 > 本文件是项目唯一权威的「AI 接手入口」。新会话必须先完整读完本文件，再按 §10 索引读对应详细文档，即可无信息损失地接手。
 > 维护规则：任何实质性变更（代码/文档/数据/环境）都应同步检查本文件是否需更新，并追加 `docs/developer-log.md`（append-only）。
-> **⚠️ 2026-08-21 架构转向（重要）**：实时 NN 感知（ST-YOLOXn / RT-DETR）已从感知链路移除，项目重构为「统一目标状态驱动的连续视觉跟踪」（CV blob 候选 + 卡尔曼状态估计 + 身份关联 + 渐进式重捕获 + 五态 FSM）。`perception/` `distillation/` `deploy/` `experiments/` `models/` 及固件 NN 代码**已归档到 `archive/`**（见 [archive/README.md](archive/README.md)）。本文件旧 NN 章节正在随重构更新，参考前请先看 §3「已归档」标记与 §11 待办。清理明细见 `docs/developer-log.md`（2026-08-21 记录）。
+> **⚠️ 2026-08-21 架构转向（重要）**：实时 NN 感知（ST-YOLOXn / RT-DETR）已从感知链路移除，项目重构为 **UDCAT——不确定性驱动的计算自适应连续视觉跟踪**（`State → Uncertainty → Compute → Observation → State` 闭环，方法见 [docs/udcat-method.md](docs/udcat-method.md)）。`perception/` `distillation/` `deploy/` `experiments/` `models/` 及固件 NN 代码**已归档到 `archive/`**（见 [archive/README.md](archive/README.md)）。参考前请先看 §0 UDCAT 定位、§3「已归档」标记与 §11 待办。清理明细见 `docs/developer-log.md`（2026-08-21 记录）。
 
 ---
 
 ## 0. 项目定位（30 秒理解）
 
-EdgeSentinel 是面向**资源受限 MCU**（OpenMV H7 Plus / STM32H743，Cortex-M7 @480MHz，无 NPU，~1MB SRAM + 32MB SDRAM）的**实时视觉目标追踪可信感知框架**。核心是「统一目标状态驱动的连续视觉跟踪」：高频经典 CV 在预测 ROI 内生成多个候选 → 多特征数据关联（位置/颜色/面积/圆度/运动）→ 自适应卡尔曼（NSA-KF）状态估计 → 身份签名判断是否原目标 → 丢失时渐进式重捕获，叠加基于**信号时序逻辑（STL）鲁棒性度量**的验证层，最终输出固定三元组 `(cx_offset, detected, area)` 经 UART 给下游 STM32。**不依赖持续深度学习推理**——ST-YOLOXn 真机 664ms/帧（1.5FPS）不可用，已从实时链路移除（2026-08-21 转向，见顶部 banner）。详细架构章节（数据流/七规则/融合公式）待重构完成后重写。
+EdgeSentinel 是面向**资源受限 MCU**（OpenMV H7 Plus / STM32H743，Cortex-M7 @480MHz，无 NPU，~1MB SRAM + 32MB SDRAM）的**实时连续视觉目标追踪框架**，核心方法是 **UDCAT（Uncertainty-Driven Compute-Adaptive Tracking，不确定性驱动的计算自适应连续视觉跟踪）**。核心闭环 `State → Uncertainty → Compute → Observation → State`：高频经典 CV 在预测 ROI 内生成多个候选 → 多特征数据关联 → 卡尔曼状态估计维持轨迹 → 目标状态不确定性同时驱动计算级别、空间搜索范围、观测关联与失效恢复。**不依赖持续深度学习推理**（ST-YOLOXn 真机 664ms/帧不可用，2026-08-21 移除）。最终输出固定三元组 `(cx_offset, detected, area)` 经 UART 给下游 STM32。方法设计见 [docs/udcat-method.md](docs/udcat-method.md)。
 
-**三条论文核心贡献**：
+**四条论文核心贡献**：
 
-1. 感知-控制流程重构为 IBVS 系统，叠加基于检测不确定性的自适应卡尔曼 + 增益调度，全程冻结感知前端权重、核心算法零训练成本。
-2. 轻量神经符号验证层：检测输出流视为符号序列，用 STL 规则校验，产出连续鲁棒性置信度，「硬性否决 + 平滑融合」分层规则。
-3. 同一套符号验证机制同时服务实时安全监控与离线异构蒸馏伪标签质量筛选（通用性）。
+1. **不确定性驱动的计算自适应跟踪框架**（核心）：建立状态不确定性 ↔ 视觉搜索复杂度 ↔ 计算预算的闭环，以收益/成本准则 `a*=argmax E[ΔU]/C(a)` 动态选择视觉处理等级。
+2. **不确定性感知多候选关联机制**：运动预测、NIS、颜色、尺度、形状等异质证据统一到状态估计，依当前状态动态调整观测源权重。
+3. **预测不确定性驱动的渐进式重捕获机制**：按协方差、运动与失观测时间逐步扩大搜索区域，从短时退化自主恢复到全局重捕获。
+4. **系统验证**：在 STM32H743/OpenMV H7 Plus 真实 MCU 平台固定计算预算下，系统比较跟踪精度、实时性、恢复能力与资源消耗。
 
 ---
 
@@ -24,13 +25,11 @@ EdgeSentinel 是面向**资源受限 MCU**（OpenMV H7 Plus / STM32H743，Cortex
 
 | 约束 | 说明 |
 |---|---|
-| 感知前端权重冻结 | 禁止 `backward()`、禁止改预训练权重 |
-| 核心算法零 NN 训练成本 | 创新层不涉及神经网络训练 |
+| 核心算法零 NN 训练成本 | UDCAT 核心（计算动作选择/多候选关联/渐进重捕获）不涉及神经网络训练 |
+| 不依赖持续 NN 推理 | 实时链路为纯 CV + KF/规则；ST-YOLOXn 等 NN 不进入实时循环（已移除） |
 | 输出接口冻结 | `(cx_offset, detected, area)` + 7 字节 UART 帧，[uart/protocol.py](uart/protocol.py) 标 `FROZEN` 不可改 |
-| 不做量化研究 | 量化仅作部署手段 |
-| 红球微调不算创新点 | 仅工程拓展案例，不作三条贡献实验证据 |
-| 红球微调必须用 LoRA | 冻结全部原权重、仅训练低秩适配器，禁止直接更新权重 |
-| KITTI 已全部弃用 | 核心标定基于工程默认 + 红球真值（2026-08-18 用户决策）；NIS 一致性延至红球真值就绪 |
+| 红球微调不算创新点 | 仅工程拓展案例，不作四大贡献实验证据（NN 微调已随转向停用） |
+| KITTI 已全部弃用（已删除） | 标定基于工程默认 + 红球真值（2026-08-18 用户决策）；NIS 一致性延至红球真值就绪 |
 | 数据泄漏禁止 | 标定集 ≠ 评估集 |
 
 **零容忍禁止行为**（[docs/project-management.md](docs/project-management.md) §2.3）：
@@ -111,7 +110,7 @@ UART 输出 (cx_offset, detected, area) -> STM32
 | [candidate_filter/](candidate_filter/) | 红球候选多特征评分（颜色 B/圆度 C/纯 CV 候选兜底） | ✅（HSV 待标定） | color_score.py(B), shape_score.py(C), cv_fallback.py(独立兜底)；prefilter.py(A) 已归档 |
 | [tracking/](tracking/) | NSA-KF + 门控 + ORU + 遮挡外推 | ✅ | adaptive_kalman.py, kalman_core.py, noise_adapter.py, state_model.py, gating.py(R5), metrics.py |
 | [control/](control/) | IBVS 增益调度 + Lyapunov | ✅ | adaptive_gain.py, gain_scheduler.py, lyapunov.py, metrics.py |
-| [symbolic/](symbolic/) | 五维离散化 + STL 规则 + 融合 + R2 仲裁（**核心创新**） | ✅ | discretize.py(+discretize_position/area/motion.py), rules.py(R1/R3/R4/R6/R7), rules_robustness.py, fusion.py(R5′), target_switch.py(R2), metrics.py |
+| [symbolic/](symbolic/) | 五维离散化 + STL 规则 + 融合 + R2 仲裁（**模块**，UDCAT 框架下作时序规则判断状态） | ✅ | discretize.py(+discretize_position/area/motion.py), rules.py(R1/R3/R4/R6/R7), rules_robustness.py, fusion.py(R5′), target_switch.py(R2), metrics.py |
 | [decision/](decision/) | 五层过滤 + FSM + APF | ✅（五层过滤/APF 缺测试） | filter_confidence.py(L1), filter_roi.py(L2), filter_distance.py(L3), filter_fusion.py(L4), filter_risk.py(L5), five_layer_filter.py, fsm.py, fsm_states.py, apf.py, metrics.py |
 | [uart/](uart/) | 7 字节冻结帧协议 | ✅ | protocol.py, frame_encoder.py |
 | [firmware/](firmware/) | OpenMV 固件（无 numpy 移植，CV-only） | ✅ | main.py(入口), data_collector.py(采集框架, detector=None 回退纯CV), mini_pipeline.py(无 numpy KF/规则/融合), hybrid_tracker.py(CVTracker ROI blob+动态身份签名; HybridScheduler NN 触发已停用), camera.py, board_config.py(含 RED_THRESH), uart_protocol.py, scenarios.py(场景+GT), heartbeat.py, real_main.py(CV-only 原型), record_sequence.py(时序录制), visualize_main.py; yolox_detect.py/oosm.py/model_probe.py 已归档 |
@@ -132,19 +131,17 @@ UART 输出 (cx_offset, detected, area) -> STM32
 > 旧 Phase A-D 操作指南（NN 链）已归档到 `archive/docs/EdgeSentinel-current-phase-guide.md`；新架构的阶段规划随重构重写。
 
 - ✅ **Phase A/B/D（旧 NN 链）**：已于 2026-08-21 终结——实时 NN 感知移除，相关模块/模型/数据/文档归档或删除（明细见 developer-log 与 `archive/README.md`）。
-- 🔄 **Phase CV（新，重构起点）**：连续视觉跟踪重构——五态 FSM、预测 ROI 候选生成、多特征数据关联、渐进式重捕获。
+- 🔄 **Phase UDCAT（新，重构起点）**：不确定性驱动的计算自适应连续跟踪——计算动作选择器（贡献 1）、多候选关联动态权重（贡献 2）、五阶段渐进重捕获（贡献 3）；见 §11 待办与 `docs/udcat-method.md`。
 - ⏳ **Phase C** 实车联调数据采集：CV-only 采集跑通后开始（NIS 一致性标定 A1 在此阶段）。
 
 **测试现状**：全量 pytest 通过（原 distillation 41 测试已随归档移除）。
 
-**最近关键变更**（2026-08-16，Phase D 主线）：
+**最近关键变更**（2026-08-21，UDCAT 架构转向）：
 
-1. 数据处理：`distillation/data_prep.py` 清洗（损坏/近重复）+ 场景分层 70/15/15；真实 1000 张已执行（0 损坏 0 重复，train 700/val 150/test 150，seed=42）。
-2. 三级伪标签：RT-DETR 教师 + HSV/Shape 验证 → HIGH/MEDIUM/HARD_NEG（门控 conf≥0.50∧color≥0.60；权重 conf×color×shape，shape 只降权）；test 份 HIGH 冻结为 pseudo-GT（明确标注非人工 GT）；`distillation/quality.py`/review_tool.py/run_pipeline.py。
-3. 学生微调：`distillation/finetune_student.py` 两阶段受约束微调（Stage1 只训 head → Stage2 解冻末块+neck+head）+ KITTI Pedestrian 防遗忘回归 + export_int8_tflite 真实实现；`label_encode.py` 与固件 decode 数学一致。
-4. 混合系统：`firmware/hybrid_tracker.py`（低频 NN 权威 + 高频 CV ROI 跟踪，V1 固定周期/CV丢失/跳变触发，V2 NIS/cv_conf 触发开关）；data_collector real 模式接入；pc_pipeline --hybrid 验证；RED_THRESH 移至 board_config.py。
-5. 消融：`experiments/ablation_redball_pipeline.py` 训练侧 A/B/C/D + 五级筛选后处理消融（pseudo-GT 口径）。
-6. HSV 标定：`calibration/calibrate_red_hsv.py`（教师 HIGH 框采样 + 网格搜索 F1）。
+1. **架构转向**：实时 NN 感知（ST-YOLOXn/RT-DETR）移除，重构为 UDCAT——不确定性驱动的计算自适应连续跟踪（方法见 `docs/udcat-method.md`）。
+2. **文档重构**：新文档集（udcat-method/udcat-architecture/theory-×3/experiments-udcat）构成完整论文叙事；README/README_EN 重写；developer-log 压缩为工程记录（全量历史归档）。
+3. **开源就绪**：git 初始化（作者 Lycorius03）、MIT 协议、.gitignore 排除 data/archive/缓存。
+4. **数据保留**：1000 张静态图 + 1033 帧真机时序改用于 CV 标定/鲁棒性测试；NN 训练数据/KITTI 已删除。
 
 ---
 
@@ -286,37 +283,37 @@ npx --yes markdownlint-cli2 "*.md" "docs/**/*.md" "firmware/*.md"
 
 ## 10. 文档索引（详细内容指向）
 
-> ⚠ 过时警示：`README.md` / `README_EN.md` 中「FOMO 为主前端」「OV2640 相机」「DFA 措辞」「ST-YOLOXn 唯一检测器」等已过时（实际是 OV5640 csi + CV-only 连续跟踪 + STL 规则；ST-YOLOXn 已于 2026-08-21 移除）。`docs/tech-stack.md` 已归档。以本文件 §0-§9 为准。
+> README/README_EN 已重写为 UDCAT 叙事（2026-08-21）。方法设计以 `docs/udcat-method.md` 为准。
 
 | 文档 | 内容 |
 |---|---|
-| [README.md](README.md) | 项目概述/架构/关键参数/文献（部分技术细节过时，重构阶段重写） |
+| [README.md](README.md) | 项目概述（UDCAT 叙事） |
+| [docs/udcat-method.md](docs/udcat-method.md) | UDCAT 方法设计（核心：闭环/不确定性/收益成本决策/算法/贡献） |
+| [docs/udcat-architecture.md](docs/udcat-architecture.md) | UDCAT 系统架构（硬件/链路/模块/实现状态） |
+| [docs/theory-compute-adaptive.md](docs/theory-compute-adaptive.md) | 贡献 1 理论：计算自适应闭环 |
+| [docs/theory-multi-candidate-association.md](docs/theory-multi-candidate-association.md) | 贡献 2 理论：多候选关联 + 动态权重 |
+| [docs/theory-progressive-reacquisition.md](docs/theory-progressive-reacquisition.md) | 贡献 3 理论：渐进式重捕获 |
+| [docs/experiments-udcat.md](docs/experiments-udcat.md) | 实验设计：消融/预算/场景/基线/指标 |
 | [docs/project-management.md](docs/project-management.md) | 流程管控/规范/禁止行为（唯一权威） |
-| [archive/README.md](archive/README.md) | 归档说明：NN 链路源码/权重/文档清单与恢复方法 |
-| [archive/docs/EdgeSentinel-implementation-guide.md](archive/docs/EdgeSentinel-implementation-guide.md) | 旧 NN 架构完整实施指南（已归档） |
-| [archive/docs/EdgeSentinel-current-phase-guide.md](archive/docs/EdgeSentinel-current-phase-guide.md) | 旧 Phase A-D 操作指南（已归档） |
-| [archive/docs/tech-stack.md](archive/docs/tech-stack.md) | 旧技术栈（已归档） |
 | [docs/data-collection-spec.md](docs/data-collection-spec.md) | 强制数据采集规范 |
-| [docs/optimization-proposal-v2.md](docs/optimization-proposal-v2.md) | V2 算法深化方案（R5/R6/R7/ORU/A1-A4/B1/B2） |
 | [docs/literature-review.md](docs/literature-review.md) | 文献综述（关键文献必须记录于此） |
-| [docs/verified-literature-references.md](docs/verified-literature-references.md) | 核实后的文献清单（32 篇） |
-| [docs/developer-log.md](docs/developer-log.md) | 完整变更历史（append-only） |
+| [docs/verified-literature-references.md](docs/verified-literature-references.md) | 核实后的文献清单 |
+| [docs/developer-log.md](docs/developer-log.md) | 工程记录（压缩版；全量历史见 archive/docs/developer-log-2026-08-21-full.md） |
 | [docs/experiments/2026-08-09-openmv-onboard-debug.md](docs/experiments/2026-08-09-openmv-onboard-debug.md) | 真机调试记录 |
 | [firmware/DEPLOYMENT.md](firmware/DEPLOYMENT.md) | 固件部署工作流/记录格式契约 |
+| [archive/README.md](archive/README.md) | 归档说明：NN 链路源码/权重/文档清单与恢复方法 |
 
 ---
 
 ## 11. 下一步待办（接手后优先级）
 
-1. **连续视觉跟踪重构**（核心，替代旧 NN 链）：
-   - 五态 FSM 落地（TRACK/DEGRADED/PREDICT/REACQ/LOST），firmware 与 PC 侧决策统一。
-   - 预测 ROI 内生成多个 CV 候选（替换「找最大红 blob」），综合位置/颜色/面积/圆度/运动方向评分，选与历史轨迹最一致的目标。
-   - 面积变化不再作为立即丢失硬条件（手部遮挡/近距离拿球）。
-   - 渐进式重捕获：短暂视觉异常用 KF 预测维持 → 逐步扩大搜索 → 全局重捕获；重捕获后须通过身份+运动一致性验证才恢复 TRACK。
-2. **固件 CV-only 化**：`firmware/hybrid_tracker.py` 移除 HybridScheduler NN 触发；`data_collector.py` real 模式改纯 CV 测量（detector=None 路径已验证）；`tools/openmv_live.py` stream 模板改纯 CV。
-3. **HSV/LAB 阈值标定**（`calibration/calibrate_red_hsv.py`）：框来源改用 CV 候选/人工标注（原 RT-DETR 教师框 labels.jsonl 已归档）。
-4. **eps_reacq/W_max 用红球运动真值重新标定**（OpenMV 录制红球运动视频 → 抽帧 → 标定）。
-5. **Phase C 实车联调**：真机分层烧录验证；NIS 一致性标定（A1，待红球运动真值就绪）。
-6. **Lyapunov 稳定性完整推导**（纯理论，`control/lyapunov.py` 目前是「局部+扰动有界」启发式）。
-7. **文档同步**：重构完成后重写 CLAUDE.md/README，清理 configs 的 NN 相关节（perception/distillation/hybrid）。
-8. 修复 §9 列出的：三套默认值不一致、死键、散落魔法数收编 config、测试盲区。
+1. **UDCAT 核心实现——计算动作选择器**（贡献 1）：实现 `a* = argmax E[ΔU(a_i|U_t)]/C(a_i)` 且 `C(a_i)≤B_t`；离线用真机时序统计各动作 ΔU/C 得 lookup table；板端查表选择。
+2. **UDCAT 多候选关联**（贡献 2）：预测 ROI 内生成多候选（cv_supplement/candidate_filter），NIS 门控 + 综合关联概率 + 动态权重 `w_j(U_t,motion,occlusion)`；面积变化不作硬丢失条件。
+3. **UDCAT 五阶段渐进重捕获 FSM**（贡献 3）：TRACK/DEGRADED/PREDICT/LOCAL-REGIONAL-GLOBAL REACQ/LOST；搜索半径 `R_t = k√tr(P_pos)+λ_v‖v‖+λ_l·N_lost`；重捕获需身份+运动一致性验证。
+4. **固件 CV-only 化**：`firmware/hybrid_tracker.py` 移除 HybridScheduler NN 触发；`data_collector.py` real 模式改纯 CV 测量（detector=None 路径已验证）；`tools/openmv_live.py` stream 模板改纯 CV。
+5. **HSV/LAB 阈值标定**（`calibration/calibrate_red_hsv.py`）：框来源改用 CV 候选/人工标注（原 RT-DETR 教师框 labels.jsonl 已归档）。
+6. **eps_reacq/W_max 用红球运动真值重新标定**（OpenMV 录制红球运动视频 → 抽帧 → 标定）。
+7. **消融与预算实验**：按 `docs/experiments-udcat.md` 跑 B0-B6 消融 + B=5/10/15/20ms 预算实验 + 基线对比（find_blobs/KF/CamShift/MOSSE）。
+8. **Phase C 实车联调**：真机分层烧录验证；NIS 一致性标定（A1，待红球运动真值就绪）。
+9. **Lyapunov 稳定性完整推导**（纯理论，`control/lyapunov.py` 目前是「局部+扰动有界」启发式）。
+10. 修复 §9 列出的：三套默认值不一致、死键、散落魔法数收编 config、测试盲区。
