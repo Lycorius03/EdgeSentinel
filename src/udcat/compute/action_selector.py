@@ -1,0 +1,66 @@
+"""Select the best visual action under a per-frame MCU budget."""
+
+from dataclasses import dataclass
+from enum import Enum
+from typing import Mapping, Sequence
+
+from udcat.core.uncertainty import Uncertainty
+
+
+class ComputeAction(str, Enum):
+    """Ordered visual processing levels."""
+
+    LOCAL = "local"
+    EXPANDED = "expanded"
+    ENHANCED = "enhanced"
+    GLOBAL = "global"
+
+
+@dataclass(frozen=True)
+class ActionDecision:
+    """Decision and diagnostics emitted by the policy."""
+
+    action: ComputeAction
+    uncertainty: float
+    cost_ms: float
+    expected_reduction: float
+    value_per_ms: float
+
+
+class ComputeActionSelector:
+    """Choose ``argmax(E[dU] / C)`` among actions within budget.
+
+    The reduction table is intentionally explicit and small so it can be
+    calibrated offline and copied to MicroPython without a policy model.
+    """
+
+    def __init__(
+        self,
+        costs_ms: Mapping[ComputeAction, float],
+        reductions: Mapping[ComputeAction, Sequence[float]],
+        uncertainty_weights: Sequence[float] = (0.35, 0.25, 0.25, 0.15),
+    ) -> None:
+        self._costs = {ComputeAction(k): float(v) for k, v in costs_ms.items()}
+        self._reductions = {ComputeAction(k): tuple(float(x) for x in v) for k, v in reductions.items()}
+        self._weights = tuple(float(x) for x in uncertainty_weights)
+        if len(self._weights) != 4 or sum(self._weights) <= 0:
+            raise ValueError("uncertainty weights must be four positive values")
+        if not self._costs or set(self._costs) != set(self._reductions):
+            raise ValueError("cost and reduction tables must contain the same actions")
+        if any(cost <= 0 for cost in self._costs.values()):
+            raise ValueError("action costs must be positive")
+
+    def select(self, uncertainty: Uncertainty, budget_ms: float) -> ActionDecision:
+        """Select the highest expected uncertainty reduction per millisecond."""
+        total = uncertainty.total(self._weights)
+        feasible = [action for action, cost in self._costs.items() if cost <= budget_ms]
+        if not feasible:
+            raise ValueError("no compute action fits the current budget")
+        bin_index = min(4, int(total * 5.0))
+        scored = []
+        for action in feasible:
+            table = self._reductions[action]
+            reduction = table[min(bin_index, len(table) - 1)]
+            scored.append((reduction / self._costs[action], action, reduction))
+        value, action, reduction = max(scored, key=lambda item: (item[0], -self._costs[item[1]]))
+        return ActionDecision(action, total, self._costs[action], reduction, value)

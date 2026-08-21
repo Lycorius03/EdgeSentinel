@@ -1,0 +1,32 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "udcat"
+version = "0.1.0"
+description = "Uncertainty-driven compute-adaptive continuous visual tracking for resource-constrained MCUs"
+readme = "README.md"
+requires-python = ">=3.11"
+license = { file = "LICENSE" }
+authors = [{ name = "Lycorius03" }]
+dependencies = ["numpy>=1.24"]
+
+[project.optional-dependencies]
+vision = ["opencv-python>=4.8"]
+dev = ["pytest>=8", "pytest-cov>=5", "pyyaml>=6"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+pythonpath = [".", "src"]
+testpaths = ["tests"]
+norecursedirs = ["archive", ".tmp", "*.egg-info", ".git"]
+
+[tool.coverage.run]
+source = ["udcat"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"

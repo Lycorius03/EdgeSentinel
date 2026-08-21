@@ -130,3 +130,22 @@ hybrid:
   cv_conf_fail_frames: 3
   nn_miss_max: 2
   v2_triggers: false
+udcat:
+  compute:
+    uncertainty_weights: [0.35, 0.25, 0.25, 0.15]
+    budget_ms: 20.0
+    costs_ms: {local: 1.0, expanded: 3.0, enhanced: 8.0, global: 15.0}
+    reductions:
+      local: [0.04, 0.05, 0.06, 0.07, 0.08]
+      expanded: [0.05, 0.10, 0.16, 0.20, 0.22]
+      enhanced: [0.04, 0.08, 0.14, 0.24, 0.30]
+      global: [0.02, 0.05, 0.10, 0.20, 0.38]
+  association:
+    gate_threshold: 5.991
+    measurement_var: 8.0
+  reacquisition:
+    stage_thresholds: [0, 1, 2, 4, 8, 15]
+    radius_gain: 2.5
+    velocity_gain: 1.0
+    lost_gain: 6.0
+    max_radius: 320.0
