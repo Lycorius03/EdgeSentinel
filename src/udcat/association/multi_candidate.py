@@ -43,8 +43,14 @@ class MultiCandidateAssociator:
         uncertainty: float,
         speed: float = 0.0,
         occluded_frames: int = 0,
+        gate_threshold: float | None = None,
     ) -> AssociationResult:
-        """Return the best gated candidate, or an empty result."""
+        """Return the best gated candidate, or an empty result.
+
+        ``gate_threshold`` overrides the configured gate for a single call;
+        progressive reacquisition passes a relaxed gate as the search expands.
+        """
+        gate = self.gate_threshold if gate_threshold is None else float(gate_threshold)
         covariance = np.asarray(position_covariance, dtype=float)[:2, :2]
         innovation_covariance = covariance + np.eye(2) * self.measurement_var
         inverse = np.linalg.pinv(innovation_covariance)
@@ -55,7 +61,7 @@ class MultiCandidateAssociator:
         for candidate in candidates:
             innovation = np.asarray(candidate.center, dtype=float) - np.asarray(predicted_center)
             nis = float(innovation.T @ inverse @ innovation)
-            if nis > self.gate_threshold:
+            if nis > gate:
                 continue
             position_score = exp(-0.5 * nis)
             scale_score = exp(-abs(np.log(max(candidate.area, 1.0) / max(predicted_area, 1.0))))

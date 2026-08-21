@@ -42,6 +42,14 @@ class UDCATPipeline:
             lost=min(1.0, track.lost_frames / 15.0),
         )
         action: ActionDecision = self.selector.select(uncertainty, self.config.budget_ms)
+        search_window: SearchWindow = self.reacquisition.window(
+            track.center, track.position_variance, track.speed, track.lost_frames
+        )
+        # Progressive reacquisition: relax the association gate with the search
+        # radius so a far reacquired target is not rejected by the tight NIS gate.
+        gate: float | None = None
+        if track.lost_frames > 0:
+            gate = max(self.associator.gate_threshold, search_window.radius)
         association: AssociationResult = self.associator.associate(
             predicted_center=track.center,
             position_covariance=track.covariance,
@@ -50,9 +58,7 @@ class UDCATPipeline:
             uncertainty=track.uncertainty,
             speed=track.speed,
             occluded_frames=track.lost_frames,
-        )
-        search_window: SearchWindow = self.reacquisition.window(
-            track.center, track.position_variance, track.speed, track.lost_frames
+            gate_threshold=gate,
         )
         return FrameDecision(action, association, search_window)
 
