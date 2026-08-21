@@ -1,5 +1,5 @@
 # tools/deploy_modules.py -- 部署 firmware 模块到设备 /flash/lib（供插件 script_run import）
-# 用法: python deploy_modules.py [COM9]
+# 用法: python deploy_modules.py [PORT]
 # 用 REPL 把 build/modules/*.py 写到 /flash/lib/（5.0.0 /flash 可写，不烧固件）。
 import base64
 import os
