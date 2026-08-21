@@ -1,11 +1,13 @@
-# 数据（本地研究数据，不提交）
+# 数据（本地研究数据，不入库）
 data/
 
-# 归档（本地历史，不提交）
+# 归档（本地历史，不入库）
 archive/
 
-# 过程产物（设计文档/计划，不污染 OSS 仓库）
-docs/superpowers/
+# 文档与交接文档仅保留在本地
+docs/
+CLAUDE.md
+AGENTS.md
 
 # Python
 __pycache__/
@@ -13,11 +15,24 @@ __pycache__/
 .pytest_cache/
 .mypy_cache/
 .ruff_cache/
+.coverage
+htmlcov/
 
-# 构建/部署输出
+# 构建/打包/虚拟环境
 build/
+dist/
+*.egg-info/
+*.whl
+.venv/
+
+# 编辑器/本地配置
+.vscode/
+
+# 日志/临时
 logs/
 .tmp/
+experiments/runs/
+experiments/reports/generated/
 
 # 模型/二进制（NN 已移除，模型资产在 archive/）
 *.tflite

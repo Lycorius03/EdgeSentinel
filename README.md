@@ -8,9 +8,15 @@
 
 ---
 
-## 概述
+## 为什么选择 UDCAT
 
-EdgeSentinel 面向资源受限 MCU（OpenMV H7 Plus / STM32H743，Cortex-M7 @ 480MHz，无 NPU，~1MB SRAM）上的**实时连续视觉目标追踪**。核心是「统一目标状态驱动的连续跟踪」：高频经典 CV 在预测 ROI 内生成多个候选，经多特征数据关联与卡尔曼状态估计维持轨迹，状态不确定性同时驱动计算级别、空间搜索范围、观测关联与失效恢复，形成闭环。不依赖持续深度学习推理。最终输出固定三元组 `(cx_offset, detected, area)` 经 UART 下发下游 STM32。
+针对「极低算力 MCU 上的连续视觉目标跟踪」这一难题：
+
+- **零深度学习推理**：实时链路为纯经典 CV + 卡尔曼滤波，无需 NPU 与模型推理。神经网络在目标 MCU 上实测仅 ~1.5FPS，无法满足实时性；UDCAT 以无推理代价实现高频连续跟踪。
+- **不确定性驱动的自适应计算**：每帧在计算预算内选择「单位成本收益最高」的视觉动作，把有限算力花在刀刃上，实现实时性与跟踪可靠性的自适应权衡。
+- **强鲁棒与自主恢复**：多候选关联抗背景干扰，渐进式重捕获使系统在短暂失效（遮挡、快速移出视野）后自主恢复轨迹。
+- **全链路离线可标定**：核心零训练成本，收益/成本决策表可由真机数据离线标定，板端仅需查表与少量运算。
+- **冻结输出接口**：固定三元组 `(cx_offset, detected, area)`，便于接入下游 STM32 控制闭环。
 
 ## 核心思想
 
@@ -35,37 +41,34 @@ State → Uncertainty → Compute → Observation → State
 → KF 更新目标状态 → 输出 (cx_offset, detected, area) → 异常时渐进式重捕获
 ```
 
-## 模块划分
+## 仓库结构
 
-| 模块 | 职责 |
+| 目录 | 职责 |
 |---|---|
-| [firmware/](firmware/) | MCU 端无 numpy 实现：CVTracker（ROI 候选 + 身份签名）、MiniKF、规则与融合、采集 |
-| [tracking/](tracking/) | NSA-KF 状态估计 + NIS 门控 + ORU（PC 侧全精度） |
-| [cv_supplement/](cv_supplement/) | HSV 分割 / 形态学 / 轮廓 / 面积估计 |
-| [candidate_filter/](candidate_filter/) | 颜色 / 圆度评分 + 纯 CV 候选源 |
-| [symbolic/](symbolic/) | 五维离散化 + STL 规则 + 融合（模块） |
-| [decision/](decision/) | 五层过滤 + FSM + APF（模块） |
-| [control/](control/) | IBVS 增益调度（模块） |
-| [uart/](uart/) | 7 字节冻结帧协议（禁止改动） |
-| [calibration/](calibration/) | HSV 标定 + NIS 一致性 + 阈值标定 |
-| [common/](common/) | 类型 / 配置 / 日志 / 采集基类 |
-| [tools/](tools/) | REPL / 采集 / 解析 / 部署 / 可视化 |
+| [src/udcat/](src/udcat/) | UDCAT 算法核心（PC 侧，可安装包）：`compute` 计算动作选择、`association` 多候选关联、`reacquisition` 渐进重捕获、`perception` 视觉候选、`tracking` 状态估计、`symbolic`/`decision` 规则与决策、`output` UART 输出、`calibration` 标定 |
+| [firmware/openmv/](firmware/openmv/) | OpenMV H7 Plus 的 MicroPython 适配与部署源码（无 numpy），`deployment_manifest.yaml` 驱动部署 |
+| [tools/](tools/) | 设备工具（device/capture/deployment/parsing/validation/visualization） |
+| [configs/](configs/) | 版本化运行时参数（thresholds.yaml） |
+| [tests/](tests/) | 单元 / 集成 / 兼容 / 回归测试 |
 
 ## 运行环境
 
-- **开发环境**：Python 3.11，conda 环境 `torchenv`；opencv-python、numpy、pyyaml、pytest。
-- **部署环境**：OpenMV H7 Plus（固件 v5.0.0，OV5640 csi，串口 COM9）。
+- **开发环境**：Python 3.11 及以上，NumPy、OpenCV（可选视觉依赖）、pytest。
+- **部署环境**：OpenMV H7 Plus / STM32H743（Cortex-M7 @ 480MHz，无 NPU，~1MB SRAM，OV5640 csi）。
 
 ```bash
+# 安装 PC 侧开发包
+python -m pip install -e ".[dev,vision]"
+
 # 测试
 python -m pytest -q
 
-# OpenMV 连接（设备在 COM9）
-OPENMV_PORT=COM9 python tools/openmv_repl.py probe
-OPENMV_PORT=COM9 python tools/deploy_modules.py      # 部署固件模块到 /flash/lib/
+# OpenMV 设备操作（串口可用 OPENMV_PORT 覆盖工具默认值）
+OPENMV_PORT=<serial-port> python tools/device/openmv_repl.py probe
+OPENMV_PORT=<serial-port> python tools/deployment/deploy_modules.py   # 部署固件模块到 /flash/lib/
 
 # 时序录制 + 实时可视化（web 采集平台）
-python tools/openmv_live.py
+python tools/capture/openmv_live.py
 ```
 
 ## 关键参数
@@ -83,26 +86,13 @@ python tools/openmv_live.py
 - `data/ball_dataset/`：1000 张红球静态图（6 场景），用于 HSV 标定、算法开发与鲁棒性测试。
 - `data/ball_video/`：1033 帧真机时序（5 组 run），用于连续跟踪率 / 恢复时间评测。
 
-数据为本地研究资产，不入 git 仓库（详见 `.gitignore`）。
+数据集为本地研究资产，不随仓库分发（见 `.gitignore`）；实验评测结果将在相应实验完成后补充。
 
 ## 项目规范
 
 - 文件名英文（代码 snake_case，文档 kebab-case），无 emoji。
 - 正式代码注释 ≤ 1 行，同文件语言一致；单文件 ≤ 500 行；零循环依赖。
-- 文档 markdownlint 零警告；每次代码变更在 `docs/developer-log.md` 记录。
-- 关键文献记录于 `docs/literature-review.md`。
-
-## 文档
-
-| 文档 | 内容 |
-|---|---|
-| [docs/udcat-method.md](docs/udcat-method.md) | UDCAT 方法设计（核心） |
-| [docs/udcat-architecture.md](docs/udcat-architecture.md) | 系统架构与实现状态 |
-| [docs/theory-compute-adaptive.md](docs/theory-compute-adaptive.md) | 贡献 1 理论 |
-| [docs/theory-multi-candidate-association.md](docs/theory-multi-candidate-association.md) | 贡献 2 理论 |
-| [docs/theory-progressive-reacquisition.md](docs/theory-progressive-reacquisition.md) | 贡献 3 理论 |
-| [docs/experiments-udcat.md](docs/experiments-udcat.md) | 实验设计（消融/预算/场景/基线） |
-| [docs/developer-log.md](docs/developer-log.md) | 工程记录 |
+- 新算法代码进入 `src/udcat/`，硬件适配进入 `firmware/openmv/`，设备工具进入 `tools/`。
 
 ## 许可
 

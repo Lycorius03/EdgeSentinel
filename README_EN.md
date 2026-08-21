@@ -8,9 +8,15 @@ Uncertainty-Driven Compute-Adaptive Tracking (UDCAT) reference implementation fo
 
 ---
 
-## Overview
+## Why UDCAT
 
-EdgeSentinel targets real-time continuous visual target tracking on resource-constrained MCUs (OpenMV H7 Plus / STM32H743, Cortex-M7 @ 480 MHz, no NPU, ~1 MB SRAM). The core is "unified target-state driven continuous tracking": high-frequency classical CV generates multiple candidates inside a predicted ROI, multi-feature data association and Kalman state estimation maintain the trajectory, and the state uncertainty drives compute level, spatial search scope, observation association, and failure recovery in a closed loop — without relying on continuous deep-learning inference. The fixed output triplet `(cx_offset, detected, area)` is sent to a downstream STM32 over UART.
+Continuous visual target tracking on extremely low-compute MCUs is hard:
+
+- **Zero deep-learning inference**: the real-time chain is pure classical CV plus Kalman filtering — no NPU, no model inference. Neural networks measured ~1.5FPS on the target MCU, far from real time; UDCAT achieves high-frequency continuous tracking without inference cost.
+- **Uncertainty-driven adaptive compute**: each frame picks the visual action with the highest benefit per unit cost within the budget, spending limited compute where it matters.
+- **Robust and self-recovering**: multi-candidate association resists background clutter; progressive reacquisition lets the system recover its trajectory after brief failures (occlusion, fast exit from view).
+- **Fully calibratable offline**: the core has zero training cost; the benefit/cost decision table can be calibrated offline from real-device data, and the board only needs table lookup and light arithmetic.
+- **Frozen output contract**: a fixed triplet `(cx_offset, detected, area)` for easy integration into a downstream STM32 control loop.
 
 ## Core Idea
 
@@ -35,37 +41,34 @@ Camera capture → KF target prediction → CV candidates in predicted ROI → m
 → KF state update → output (cx_offset, detected, area) → progressive reacquisition on anomaly
 ```
 
-## Modules
+## Repository Layout
 
-| Module | Responsibility |
+| Directory | Responsibility |
 |---|---|
-| [firmware/](firmware/) | MCU no-numpy implementation: CVTracker (ROI candidates + identity signature), MiniKF, rules & fusion, data collection |
-| [tracking/](tracking/) | NSA-KF state estimation + NIS gating + ORU (full-precision on PC) |
-| [cv_supplement/](cv_supplement/) | HSV segmentation / morphology / contours / area estimation |
-| [candidate_filter/](candidate_filter/) | Color / roundness scoring + pure-CV candidate source |
-| [symbolic/](symbolic/) | 5-dim symbolization + STL rules + fusion (module) |
-| [decision/](decision/) | Five-layer filter + FSM + APF (module) |
-| [control/](control/) | IBVS gain scheduling (module) |
-| [uart/](uart/) | Frozen 7-byte frame protocol (do not modify) |
-| [calibration/](calibration/) | HSV calibration + NIS consistency + threshold calibration |
-| [common/](common/) | Types / config / logging / data-collector base |
-| [tools/](tools/) | REPL / capture / parse / deploy / visualization |
+| [src/udcat/](src/udcat/) | UDCAT algorithm core (PC, installable package): `compute` action policy, `association` multi-candidate association, `reacquisition` progressive recovery, `perception` visual candidates, `tracking` state estimation, `symbolic`/`decision` rules and decisions, `output` UART, `calibration` |
+| [firmware/openmv/](firmware/openmv/) | OpenMV H7 Plus MicroPython adapter and deployment source (no numpy); `deployment_manifest.yaml` drives deployment |
+| [tools/](tools/) | Device utilities (device/capture/deployment/parsing/validation/visualization) |
+| [configs/](configs/) | Versioned runtime parameters (`thresholds.yaml`) |
+| [tests/](tests/) | Unit / integration / compatibility / regression tests |
 
 ## Environment
 
-- **Development**: Python 3.11, conda env `torchenv`; opencv-python, numpy, pyyaml, pytest.
-- **Deployment**: OpenMV H7 Plus (firmware v5.0.0, OV5640 csi, serial COM9).
+- **Development**: Python 3.11+, NumPy, OpenCV (optional vision extra), pytest.
+- **Deployment**: OpenMV H7 Plus / STM32H743 (Cortex-M7 @ 480MHz, no NPU, ~1MB SRAM, OV5640 csi).
 
 ```bash
+# Install the PC-side development package
+python -m pip install -e ".[dev,vision]"
+
 # Tests
 python -m pytest -q
 
-# OpenMV access (device on COM9)
-OPENMV_PORT=COM9 python tools/openmv_repl.py probe
-OPENMV_PORT=COM9 python tools/deploy_modules.py      # deploy firmware modules to /flash/lib/
+# OpenMV device operations (override the default serial port with OPENMV_PORT)
+OPENMV_PORT=<serial-port> python tools/device/openmv_repl.py probe
+OPENMV_PORT=<serial-port> python tools/deployment/deploy_modules.py   # deploy firmware modules to /flash/lib/
 
 # Timing recording + live visualization (web acquisition platform)
-python tools/openmv_live.py
+python tools/capture/openmv_live.py
 ```
 
 ## Key Parameters
@@ -83,19 +86,13 @@ python tools/openmv_live.py
 - `data/ball_dataset/`: 1000 static red-ball images (6 scenarios), for HSV calibration, algorithm development, and robustness testing.
 - `data/ball_video/`: 1033 real-device timing frames (5 runs), for continuous tracking rate / recovery-time evaluation.
 
-Datasets are local research assets and are not included in the git repository (see `.gitignore`).
+Datasets are local research assets and are not distributed with the repository (see `.gitignore`). Experiment results will be added after the corresponding experiments complete.
 
-## Docs
+## Project Conventions
 
-| Doc | Content |
-|---|---|
-| [docs/udcat-method.md](docs/udcat-method.md) | UDCAT method design (core) |
-| [docs/udcat-architecture.md](docs/udcat-architecture.md) | System architecture & implementation status |
-| [docs/theory-compute-adaptive.md](docs/theory-compute-adaptive.md) | Contribution 1 theory |
-| [docs/theory-multi-candidate-association.md](docs/theory-multi-candidate-association.md) | Contribution 2 theory |
-| [docs/theory-progressive-reacquisition.md](docs/theory-progressive-reacquisition.md) | Contribution 3 theory |
-| [docs/experiments-udcat.md](docs/experiments-udcat.md) | Experiment design (ablation / budget / scenarios / baselines) |
-| [docs/developer-log.md](docs/developer-log.md) | Engineering log |
+- English file names (code `snake_case`, docs `kebab-case`), no emoji.
+- Formal code comments at most one line, single language per file; at most 500 lines per file; no circular imports.
+- New algorithm code goes under `src/udcat/`, hardware adapters under `firmware/openmv/`, device utilities under `tools/`.
 
 ## License
 
