@@ -22,7 +22,7 @@ from udcat.association import Candidate, MultiCandidateAssociator
 from udcat.compute import ComputeAction, ComputeActionSelector
 from udcat.core.state import TrackEstimate
 from udcat.core.uncertainty import Uncertainty
-from udcat.pipeline import PipelineConfig, UDCATPipeline
+from udcat.pipeline import ACTION_MAX_RADIUS, PipelineConfig, UDCATPipeline
 from udcat.reacquisition import ProgressiveReacquisition
 from udcat.output import FrameEncoder, UARTProtocol
 from experiments.storage import ExperimentBatch, write_run_artifacts
@@ -57,13 +57,21 @@ def _config_hash(config: dict[str, Any]) -> str:
 
 
 def _selector(adaptive: bool) -> ComputeActionSelector:
-    """Build the explicit calibrated-table policy used by the runner."""
-    costs = {action: value for action, value in zip(ComputeAction, (2.0, 5.0, 10.0, 18.0))}
+    """Build the explicit calibrated-table policy used by the runner.
+
+    Value-per-ms (reduction/cost) crosses over with uncertainty: LOCAL is the
+    argmax at low uncertainty (a small search suffices, so the system saves
+    compute), then EXPANDED / ENHANCED / GLOBAL win as uncertainty grows (a
+    larger search is worth its cost). The budget additionally caps which action
+    can be afforded, so a tight budget forces a cheaper action. Reductions are
+    calibrated benefit units, not probabilities, so they may exceed 1.
+    """
+    costs = {action: value for action, value in zip(ComputeAction, (2.0, 6.0, 12.0, 20.0))}
     reductions = {
-        ComputeAction.LOCAL: (0.05, 0.06, 0.07, 0.08, 0.09),
-        ComputeAction.EXPANDED: (0.08, 0.12, 0.18, 0.24, 0.30),
-        ComputeAction.ENHANCED: (0.10, 0.18, 0.30, 0.42, 0.55),
-        ComputeAction.GLOBAL: (0.12, 0.25, 0.40, 0.58, 0.72),
+        ComputeAction.LOCAL: (0.06, 0.08, 0.10, 0.12, 0.14),
+        ComputeAction.EXPANDED: (0.17, 0.30, 0.33, 0.42, 0.46),
+        ComputeAction.ENHANCED: (0.30, 0.48, 0.72, 0.90, 0.96),
+        ComputeAction.GLOBAL: (0.40, 0.70, 1.16, 1.60, 2.00),
     }
     if not adaptive:
         costs = {ComputeAction.LOCAL: costs[ComputeAction.LOCAL]}
@@ -80,7 +88,8 @@ def _pipeline(preset: dict[str, Any], budget_ms: float) -> UDCATPipeline:
     reacquisition = ProgressiveReacquisition() if preset["reacquisition"] else ProgressiveReacquisition(
         {"radius_gain": 0.0, "velocity_gain": 0.0, "lost_gain": 0.0, "max_radius": 1.0}
     )
-    return UDCATPipeline(selector, associator, reacquisition, PipelineConfig(budget_ms))
+    caps = ACTION_MAX_RADIUS if preset["adaptive_compute"] else None
+    return UDCATPipeline(selector, associator, reacquisition, PipelineConfig(budget_ms, caps))
 
 
 def _frame_record(

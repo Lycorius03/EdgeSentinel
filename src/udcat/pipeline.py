@@ -11,11 +11,23 @@ from udcat.core.uncertainty import Uncertainty
 from udcat.reacquisition import ProgressiveReacquisition, SearchWindow
 
 
+# Maximum search radius each compute action may afford. When a budget is too
+# tight to select a larger action, the search window is capped accordingly, so
+# the compute budget genuinely bounds the reacquisition capability.
+ACTION_MAX_RADIUS: dict[str, float] = {
+    "local": 15.0,
+    "expanded": 30.0,
+    "enhanced": 60.0,
+    "global": 120.0,
+}
+
+
 @dataclass(frozen=True)
 class PipelineConfig:
     """Runtime limits needed by the orchestration boundary."""
 
     budget_ms: float = 20.0
+    action_radius_caps: dict[str, float] | None = None
 
 
 class UDCATPipeline:
@@ -45,6 +57,13 @@ class UDCATPipeline:
         search_window: SearchWindow = self.reacquisition.window(
             track.center, track.position_variance, track.speed, track.lost_frames
         )
+        # Compute budget -> action -> search scope: a tight budget that can only
+        # afford a small action also caps how far the reacquisition may search.
+        if self.config.action_radius_caps is not None:
+            cap = self.config.action_radius_caps.get(action.action.value, float("inf"))
+            search_window = SearchWindow(
+                search_window.center, min(search_window.radius, cap), search_window.stage
+            )
         # Progressive reacquisition: relax the association gate with the search
         # radius so a far reacquired target is not rejected by the tight NIS gate.
         gate: float | None = None

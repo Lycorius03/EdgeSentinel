@@ -23,7 +23,7 @@ import numpy as np
 from udcat.association import Candidate, MultiCandidateAssociator
 from udcat.compute import ComputeActionSelector
 from udcat.core.state import TrackEstimate
-from udcat.pipeline import PipelineConfig, UDCATPipeline
+from udcat.pipeline import ACTION_MAX_RADIUS, PipelineConfig, UDCATPipeline
 from udcat.reacquisition import ProgressiveReacquisition
 from experiments.runner import _config_hash, _git_revision, _selector, summarize
 from experiments.storage import ExperimentBatch, write_run_artifacts
@@ -206,7 +206,8 @@ def _replay_udcat(trajectory, preset, budget_ms: float, seed: int, scenario: str
     reacquisition = ProgressiveReacquisition() if preset["reacquisition"] else ProgressiveReacquisition(
         {"radius_gain": 0.0, "velocity_gain": 0.0, "lost_gain": 0.0, "max_radius": 1.0}
     )
-    pipeline = UDCATPipeline(selector, associator, reacquisition, PipelineConfig(budget_ms))
+    caps = ACTION_MAX_RADIUS if preset["adaptive_compute"] else None
+    pipeline = UDCATPipeline(selector, associator, reacquisition, PipelineConfig(budget_ms, caps))
     records: list[dict] = []
     lost_frames = 0
     estimate = (trajectory[0]["gt_cx"], trajectory[0]["gt_cy"])

@@ -24,6 +24,15 @@ def _selector() -> ComputeActionSelector:
     )
 
 
+def _runner_selector(adaptive: bool):
+    """Import the experiment runner's calibrated selector table."""
+    from experiments.runner import _selector as runner_selector
+    return runner_selector(adaptive)
+
+
+CAPS = {"local": 15.0, "expanded": 30.0, "enhanced": 60.0, "global": 120.0}
+
+
 def test_compute_selector_respects_budget_and_optimizes_value() -> None:
     selector = ComputeActionSelector(
         costs_ms={ComputeAction.LOCAL: 1, ComputeAction.EXPANDED: 3, ComputeAction.GLOBAL: 15},
@@ -76,3 +85,47 @@ def test_reacquisition_relaxes_association_gate_as_search_grows() -> None:
     lost = TrackEstimate((0.0, 0.0), (0.0, 0.0), np.diag([32.0, 32.0]), 100.0, 0.2, lost_frames=5)
     decision_lost = pipeline.step(lost, [far])
     assert decision_lost.association.candidate is not None
+
+
+def test_runner_selector_budget_selects_progressive_actions() -> None:
+    """The calibrated table makes each budget level unlock one more action."""
+    selector = _runner_selector(adaptive=True)
+    uncertainty = Uncertainty(0.9, 0.8, 0.8, 0.7)
+    assert selector.select(uncertainty, 5.0).action is ComputeAction.LOCAL
+    assert selector.select(uncertainty, 10.0).action is ComputeAction.EXPANDED
+    assert selector.select(uncertainty, 15.0).action is ComputeAction.ENHANCED
+    assert selector.select(uncertainty, 20.0).action is ComputeAction.GLOBAL
+    # Non-adaptive mode is always LOCAL regardless of budget.
+    fixed = _runner_selector(adaptive=False)
+    assert fixed.select(uncertainty, 20.0).action is ComputeAction.LOCAL
+
+
+def test_budget_caps_search_radius_via_action() -> None:
+    """A tighter budget forces a smaller action, which caps the reacquisition search."""
+    low = UDCATPipeline(_runner_selector(True), MultiCandidateAssociator(), ProgressiveReacquisition(),
+                        PipelineConfig(budget_ms=5.0, action_radius_caps=CAPS))
+    high = UDCATPipeline(_runner_selector(True), MultiCandidateAssociator(), ProgressiveReacquisition(),
+                         PipelineConfig(budget_ms=20.0, action_radius_caps=CAPS))
+    # High-uncertainty state: with the crossover table this lands in the bin
+    # where EXPANDED (cost 6) is the argmax, so budget 5 is stuck at LOCAL.
+    lost = TrackEstimate((0.0, 0.0), (0.0, 0.0), np.diag([32.0, 32.0]), 100.0, 0.9, lost_frames=20)
+    far = Candidate((20.0, 20.0), 100, 0.9, 0.8)
+    # Budget 5 -> LOCAL, search capped at 15 px, far target not recovered.
+    decision_low = low.step(lost, [far])
+    assert decision_low.search_window.radius <= 15.0
+    assert decision_low.association.candidate is None
+    # Budget 20 -> EXPANDED, search reaches 30 px and the far target recovers.
+    decision_high = high.step(lost, [far])
+    assert decision_high.search_window.radius > 15.0
+    assert decision_high.association.candidate is not None
+
+
+def test_selector_falls_back_to_cheapest_when_budget_below_all_costs() -> None:
+    """A budget below every action cost falls back to the cheapest action."""
+    selector = ComputeActionSelector(
+        {ComputeAction.LOCAL: 5.0, ComputeAction.EXPANDED: 8.0},
+        {ComputeAction.LOCAL: [0.1] * 5, ComputeAction.EXPANDED: [0.2] * 5},
+    )
+    decision = selector.select(Uncertainty(0.5, 0.5, 0.5, 0.5), budget_ms=2.0)
+    assert decision.action is ComputeAction.LOCAL
+    assert decision.cost_ms == 5.0

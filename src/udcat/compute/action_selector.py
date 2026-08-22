@@ -55,7 +55,10 @@ class ComputeActionSelector:
         total = uncertainty.total(self._weights)
         feasible = [action for action, cost in self._costs.items() if cost <= budget_ms]
         if not feasible:
-            raise ValueError("no compute action fits the current budget")
+            # Degrade gracefully to the cheapest action instead of failing the
+            # frame: a budget below every cost must still produce a decision.
+            cheapest = min(self._costs, key=self._costs.get)
+            feasible = [cheapest]
         bin_index = min(4, int(total * 5.0))
         scored = []
         for action in feasible:
