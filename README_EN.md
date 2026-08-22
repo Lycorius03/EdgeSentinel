@@ -16,8 +16,8 @@
 
 ## Table of Contents
 
-- [Abstract](#abstract)
-- [1. Introduction](#1-introduction)
+- [Overview](#overview)
+- [1. Background and Motivation](#1-background-and-motivation)
 - [2. Problem Statement](#2-problem-statement)
 - [3. Method](#3-method)
 - [4. System and Implementation](#4-system-and-implementation)
@@ -32,11 +32,11 @@
 
 ---
 
-## Abstract
+## Overview
 
 Real-time continuous visual target tracking on a resource-constrained MCU (OpenMV H7 Plus / STM32H743, Cortex-M7 @ 480MHz, no NPU, ~1MB SRAM) has long been bottlenecked by the compute cost of deep detectors: ST-YOLOXn runs at ≈1.5FPS (664ms/frame) on the target platform, far below the frame rate continuous tracking requires, and its weights do not fit the MCU's memory and compute budget.
 
-This work proposes **UDCAT (Uncertainty-Driven Compute-Adaptive Tracking)**, which models target tracking as a closed-loop controller `State → Uncertainty → Compute → Observation → State`: uncertainty is the signal, compute is the budget, and each frame selects the visual action with the highest uncertainty reduction per unit cost, falling back to low compute once information is recovered. UDCAT is built from three mechanisms:
+This project proposes **UDCAT (Uncertainty-Driven Compute-Adaptive Tracking)**, which models target tracking as a closed-loop controller `State → Uncertainty → Compute → Observation → State`: uncertainty is the signal, compute is the budget, and each frame selects the visual action with the highest uncertainty reduction per unit cost, falling back to low compute once information is recovered. UDCAT is built from three mechanisms:
 
 1. **Uncertainty-driven compute-adaptive action selection** — selecting the visual processing level (local window / expanded multi-candidate / enhanced features / global reacquisition) by the benefit/cost criterion `a* = argmax E[ΔU]/C(a)` under the budget `B_t`;
 2. **Uncertainty-aware multi-candidate association with identity verification** — fusing motion prediction, NIS, color, scale and shape evidence into state estimation, with observation-source weights adapted to the current state;
@@ -46,7 +46,7 @@ Across **2100** real-trajectory replay experiments (4 device trajectories × 5 s
 
 ---
 
-## 1. Introduction
+## 1. Background and Motivation
 
 Continuous visual target tracking is a core perception capability for robotics and autonomous systems, but deploying it on a resource-constrained MCU faces a fundamental tension: **high-frequency feedback demands low-latency perception, while expensive visual processing cannot meet the latency budget**.
 
@@ -190,7 +190,7 @@ The firmware (`firmware/openmv/`) is a MicroPython port with no numpy, semantica
 
 **Protocol.** The ablation grid is `4 trajectories × 5 scenarios × 5 budgets × 7 stages × 3 seeds = 2100` independent runs, each writing a complete 6-file data contract (`experiments/storage.py`). Stages are compared at the same design budget (B=20ms) to avoid mixing the budget dimension.
 
-**Honesty.** Replay experiments use scripted proxy trajectories (proxy labels, not human GT), but candidate measurement statistics come from real-device data; both the paper and this document label this honestly (§8).
+**Honesty.** Replay experiments use scripted proxy trajectories (proxy labels, not human GT), but candidate measurement statistics come from real-device data; this document labels this honestly (§8).
 
 **Metrics.** Track retention (fraction of frames associated), tracking RMSE (px), lost frames, mean compute cost, mean uncertainty, and paired-Wilcoxon significance.
 
@@ -319,7 +319,7 @@ PYTHONPATH=src python -m experiments.realdata --data-dir data/ball_video \
 
 - **Zero NN inference in the real-time chain**: neural networks (ST-YOLOXn etc.) never enter the real-time loop (archived to `archive/`); "zero training cost" refers to the core algorithms having no network training.
 - **Frozen output interface**: `(cx_offset, detected, area)` + 7-byte UART frame; `output/uart.py` is marked FROZEN.
-- **Proxy trajectories**: ablation/budget/scenario experiments use scripted proxy labels, but candidate measurement statistics come from real-device data; papers must label this honestly.
+- **Proxy trajectories**: ablation/budget/scenario experiments use scripted proxy labels, but candidate measurement statistics come from real-device data; must be labeled honestly when citing this project's data.
 - **NIS consistency ceiling**: pushed-ball motion is non-stationary, so the χ² consistency rate cannot reach the 0.9 target (measured ceiling ≈0.73).
 - **Perception dependence**: the 13% multi-light empty rate is a physical limit of HSV color segmentation; LAB-space or deep features would be needed (beyond the current real-time constraints).
 - **No data leakage**: calibration and evaluation sets are strictly separated, enforced by the `storage.py` contract.
