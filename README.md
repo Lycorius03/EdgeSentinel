@@ -124,7 +124,7 @@ $$U_t = w_p\,U_t^{\text{pos}} + w_m\,U_t^{\text{motion}} + w_o\,U_t^{\text{obs}}
 
 视觉动作分为四个等级，各具搜索半径与成本（表 1）。系统每帧在预算 $B_t$ 内选择「单位成本不确定性下降最大」的动作：
 
-$$a_t^* = \arg\max_{a}\, \frac{\mathbb{E}[\Delta U(a \mid U_t)]}{C(a)} \quad \text{s.t.}\quad C(a) \leq B_t$$
+$$a_t^* = \mathrm{argmax}_{a}\, \frac{\mathrm{E}[\Delta U(a \mid U_t)]}{C(a)} \quad \text{s.t.}\quad C(a) \leq B_t$$
 
 **表 1：计算动作等级。**
 
@@ -151,7 +151,7 @@ $$P_{\text{assoc}}(j) = \sum_{k} w_k(U_t,\; \text{motion},\; \text{occlusion})\,
 
 目标失观测后，系统不立即判定丢失，而是进入渐进式重捕获状态机（`track → degraded → reacquire → lost`）。搜索半径随协方差、速度与失观测时间增长：
 
-$$r_t = k\,\sqrt{\operatorname{tr}(P_t)} + \lambda_v\,\lVert v_t\rVert + \lambda_l\,N_{\text{lost}}$$
+$$r_t = k\,\sqrt{\mathrm{tr}(P_t)} + \lambda_v\,\|v_t\| + \lambda_l\,N_{\text{lost}}$$
 
 重捕获候选须通过身份 + 运动一致性双重验证才回注轨迹，避免误恢复。当失观测超过窗口 `W_max` 时进入全局重捕获（`global` 动作），仍失败则判为 LOST 等待重新初始化。
 

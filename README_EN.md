@@ -124,7 +124,7 @@ where $U_t^{\mathrm{pos}}$ comes from position covariance, $U_t^{\mathrm{motion}
 
 Four visual actions with distinct search radii and costs (Table 1). Each frame selects the action with the highest uncertainty reduction per unit cost within the budget:
 
-$$a_t^* = \arg\max_{a}\, \frac{\mathbb{E}[\Delta U(a \mid U_t)]}{C(a)} \quad \text{s.t.}\quad C(a) \leq B_t$$
+$$a_t^* = \mathrm{argmax}_{a}\, \frac{\mathrm{E}[\Delta U(a \mid U_t)]}{C(a)} \quad \text{s.t.}\quad C(a) \leq B_t$$
 
 **Table 1: compute actions.**
 
@@ -151,7 +151,7 @@ For reacquisition and target-switch cases, an **identity verification** step rej
 
 After the target is lost, the system does not declare loss immediately but enters a progressive reacquisition state machine (`track → degraded → reacquire → lost`). The search radius grows with covariance, velocity and lost-observation time:
 
-$$r_t = k\,\sqrt{\operatorname{tr}(P_t)} + \lambda_v\,\lVert v_t\rVert + \lambda_l\,N_{\text{lost}}$$
+$$r_t = k\,\sqrt{\mathrm{tr}(P_t)} + \lambda_v\,\|v_t\| + \lambda_l\,N_{\text{lost}}$$
 
 A reacquired candidate must pass both identity and motion consistency checks before rejoining the track, preventing spurious recovery. If the lost window exceeds `W_max`, the system escalates to global reacquisition (`global` action); further failure declares LOST and waits for re-initialization.
 
