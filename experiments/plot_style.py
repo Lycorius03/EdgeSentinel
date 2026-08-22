@@ -14,20 +14,20 @@ from pathlib import Path
 import matplotlib as mpl
 import matplotlib.pyplot as plt
 
-# Colourblind-safe Okabe-Ito palette (fixed hue order, validated against the
-# dataviz six checks; blue #0072B2 is the primary categorical accent).
+# Colourblind-safe Okabe-Ito palette, tuned for restrained print reproduction.
+# The mapping is intentionally stable across all nine paper figures.
 PAL = {
-    "blue": "#0072B2",
-    "orange": "#E69F00",
-    "green": "#009E73",
-    "red": "#D55E00",
-    "purple": "#CC79A7",
-    "sky": "#56B4E9",
-    "yellow": "#F0E442",
-    "grey": "#8C8C8C",
-    "black": "#000000",
-    "dark": "#333333",
-    "light": "#DDDDDD",
+    "blue": "#176B87",
+    "orange": "#D98A18",
+    "green": "#168C72",
+    "red": "#C85A25",
+    "purple": "#9A6AA0",
+    "sky": "#4C9FC5",
+    "yellow": "#C6A21A",
+    "grey": "#7F8790",
+    "black": "#1C2329",
+    "dark": "#34414B",
+    "light": "#CFD6DC",
 }
 
 # IEEE double-column / single-column print widths in inches.
@@ -50,18 +50,23 @@ def setup_style() -> None:
     mpl.rcParams.update({
         "font.family": "serif",
         "font.serif": ["Times New Roman", "DejaVu Serif", "Liberation Serif"],
-        "font.size": 8,
+        "font.size": 8.2,
         "axes.titlesize": 9,
-        "axes.labelsize": 8,
-        "xtick.labelsize": 7.5,
-        "ytick.labelsize": 7.5,
-        "legend.fontsize": 7,
+        "axes.labelsize": 8.2,
+        "xtick.labelsize": 7.6,
+        "ytick.labelsize": 7.6,
+        "legend.fontsize": 7.2,
         "legend.frameon": False,
-        "axes.linewidth": 0.6,
-        "xtick.major.width": 0.6,
-        "ytick.major.width": 0.6,
-        "xtick.major.size": 3.0,
-        "ytick.major.size": 3.0,
+        "axes.linewidth": 0.75,
+        "axes.edgecolor": "#34414B",
+        "axes.labelcolor": "#1C2329",
+        "text.color": "#1C2329",
+        "xtick.color": "#34414B",
+        "ytick.color": "#34414B",
+        "xtick.major.width": 0.7,
+        "ytick.major.width": 0.7,
+        "xtick.major.size": 3.2,
+        "ytick.major.size": 3.2,
         "xtick.minor.visible": False,
         "ytick.minor.visible": False,
         "xtick.top": False,
@@ -69,9 +74,14 @@ def setup_style() -> None:
         "axes.spines.top": False,
         "axes.spines.right": False,
         "axes.grid": True,
-        "grid.alpha": 0.24,
-        "grid.linewidth": 0.5,
-        "savefig.dpi": 300,
+        "axes.axisbelow": True,
+        "grid.color": "#AEB8C1",
+        "grid.alpha": 0.28,
+        "grid.linewidth": 0.45,
+        "savefig.dpi": 600,
+        "savefig.facecolor": "white",
+        "figure.facecolor": "white",
+        "axes.facecolor": "white",
         "pdf.fonttype": 42,
         "ps.fonttype": 42,
         # Deterministic output: override the SciencePlots ieee style that sets
@@ -91,7 +101,7 @@ def save(fig, name: str) -> None:
         pass  # schematic figures with axis-off skip tight_layout
     OUT.mkdir(exist_ok=True)
     fig.savefig(OUT / f"{name}.pdf")
-    fig.savefig(OUT / f"{name}.png", dpi=300)
+    fig.savefig(OUT / f"{name}.png", dpi=600)
     plt.close(fig)
     print(f"[plot] {name}.pdf / {name}.png")
 
@@ -115,13 +125,13 @@ def bars(ax, labels, means, stds, colors, ylabel, xlabel=None, ylim=None,
     x = list(range(len(labels)))
     if isinstance(colors, str):
         colors = [colors] * len(labels)
-    ax.bar(x, means, color=colors, width=0.62, edgecolor=PAL["dark"],
-           linewidth=0.5, zorder=2)
+    ax.bar(x, means, color=colors, width=0.60, edgecolor=PAL["dark"],
+           linewidth=0.45, zorder=2)
     # Per-bar error bars in the bar colour: the lower segment blends into the
     # bar fill, leaving only a clean centred whisker above the bar top.
     for xi, m, s, c in zip(x, means, stds, colors):
-        ax.errorbar([xi], [m], yerr=[s], fmt="none", ecolor=c, elinewidth=0.7,
-                    capsize=2.2, zorder=3)
+        ax.errorbar([xi], [m], yerr=[s], fmt="none", ecolor=c, elinewidth=0.85,
+                    capsize=2.5, capthick=0.85, zorder=3)
     ax.set_xticks(x)
     ax.set_xticklabels(labels, rotation=xrotation, ha="right" if xrotation else "center")
     ax.set_ylabel(ylabel)
