@@ -37,4 +37,4 @@ def test_state_machine_has_explicit_lost_hysteresis() -> None:
 
 def test_config_loader_reads_project_thresholds() -> None:
     config = load_config("configs/thresholds.yaml")
-    assert config["tracking"]["tau_g"] == 5.991
+    assert config["tracking"]["tau_g"] == 15.0  # 2026-08-22 真机标定（恒速模型机动 NIS p95≈15）

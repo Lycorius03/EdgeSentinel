@@ -3,13 +3,17 @@
 # Phase B 可替换为完整移植；此处为可运行的紧凑实现（对角协方差近似，cx/cy 解耦）。
 import math
 
-CHI2_95_2DOF = 5.991
+# 门限 τ_g：理论 χ²₀.₉₅(2)=5.991，但真机手动移动红球实测 NIS p95≈15——恒速模型
+# 跟不上机动使创新偏大。2026-08-22 用 1312 帧真机数据标定（udcat.calibration.calibrate_r
+# 扫参，R_base=32 时 73% NIS 落在 [0.103,15]、p95=14.9），门限放宽到 15。
+CHI2_95_2DOF = 15.0
 
 
 class MiniKF:
     # 4 态常速 KF [cx,cy,vx,vy]，对角协方差近似，无 numpy；含自适应 R、NIS、
     # 遮挡期外推发散控制（V2 A4：速度阻尼 + Q 通胀 + P 上限）
-    def __init__(self, r_base=8.0, k_r=2.0, q_acc=0.5,
+    # R_base/q_acc 经真机标定（2026-08-22）：8→32、0.5→1.0 吸收机动造成的模型误差。
+    def __init__(self, r_base=32.0, k_r=2.0, q_acc=1.0,
                  occl_damp_factor=0.9, occl_q_inflate=1.5, occl_p_cap=400.0):
         self.r_base = r_base
         self.k_r = k_r

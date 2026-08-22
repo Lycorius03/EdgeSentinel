@@ -22,7 +22,7 @@ cv_supplement:
 tracking:
   adaptive_noise: true
   k_R: 2.0
-  R_base: 8.0
+  R_base: 32.0   # 2026-08-22 真机标定：8→32（1312 帧手动移动红球，吸收恒速模型机动误差）
   Q_diag:
   - 0.1
   - 0.1
@@ -33,7 +33,7 @@ tracking:
   - 100.0
   - 10.0
   - 10.0
-  tau_g: 5.991
+  tau_g: 15.0    # 2026-08-22 真机标定：理论 5.991 → 15（恒速模型机动 NIS p95≈15）
   recap_pos_var: 25.0
   recap_vel_var: 5.0
   occl_damp_factor: 0.9
@@ -41,7 +41,7 @@ tracking:
   occl_p_cap: 400.0
   nis_consistency_window: 100
   nis_chi2_low: 0.103
-  nis_chi2_high: 5.991
+  nis_chi2_high: 15.0   # 2026-08-22 真机标定：跟随 tau_g 放宽
   nis_consistency_min_rate: 0.85
 control:
   K_base: 1.0
