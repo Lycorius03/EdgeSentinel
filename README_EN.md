@@ -318,7 +318,6 @@ PYTHONPATH=src python -m experiments.realdata --data-dir data/ball_video \
 
 ## 8. Limitations and Honesty
 
-- **Zero NN inference in the real-time chain**: neural networks (ST-YOLOXn etc.) never enter the real-time loop (archived to `archive/`); "zero training cost" refers to the core algorithms having no network training.
 - **Frozen output interface**: `(cx_offset, detected, area)` + 7-byte UART frame; `output/uart.py` is marked FROZEN.
 - **Proxy trajectories**: ablation/budget/scenario experiments use scripted proxy labels, but candidate measurement statistics come from real-device data; must be labeled honestly when citing this project's data.
 - **NIS consistency ceiling**: pushed-ball motion is non-stationary, so the χ² consistency rate cannot reach the 0.9 target (measured ceiling ≈0.73).
@@ -378,9 +377,9 @@ python -m pytest -q
 # Render the 9 paper figures (output to figures/)
 PYTHONPATH=src python -m experiments.plot_paper
 
-# OpenMV device operations (real device on COM9)
-OPENMV_PORT=COM9 python tools/device/openmv_repl.py probe
-OPENMV_PORT=COM9 python tools/deployment/deploy_modules.py
+# OpenMV device operations (point OPENMV_PORT at your device's serial port)
+OPENMV_PORT=<serial-port> python tools/device/openmv_repl.py probe
+OPENMV_PORT=<serial-port> python tools/deployment/deploy_modules.py
 ```
 
 On-device runtime config (`firmware/openmv/main.py` header): `RUN_MODE` (heartbeat/debug/collect), `SCENARIO` (smooth/occlusion/noise/switch/mixed), `MODE` (synthetic/real).

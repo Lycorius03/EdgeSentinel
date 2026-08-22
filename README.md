@@ -318,7 +318,6 @@ PYTHONPATH=src python -m experiments.realdata --data-dir data/ball_video \
 
 ## 8. 局限性与诚实声明
 
-- **实时链路零 NN 推理**：ST-YOLOXn 等神经网络不进入实时循环（已归档至 `archive/`）；「零训练成本」指核心算法无神经网络训练。
 - **输出接口冻结**：`(cx_offset, detected, area)` + 7 字节 UART 帧，`output/uart.py` 标 FROZEN 不可改。
 - **代理轨迹**：消融/预算/场景实验的真值为脚本化代理（proxy labels），但候选测量统计来自真机数据；引用本项目数据时须如实标注。
 - **NIS 一致性上限**：推力滚动球为非平稳过程，χ² 一致性率无法达到 0.9 理论目标（实测上限约 0.73）。
@@ -378,9 +377,9 @@ python -m pytest -q
 # 渲染 9 张论文图（输出到 figures/）
 PYTHONPATH=src python -m experiments.plot_paper
 
-# OpenMV 设备操作（真机串口 COM9）
-OPENMV_PORT=COM9 python tools/device/openmv_repl.py probe
-OPENMV_PORT=COM9 python tools/deployment/deploy_modules.py
+# OpenMV 设备操作（用 OPENMV_PORT 环境变量指向你的设备串口）
+OPENMV_PORT=<serial-port> python tools/device/openmv_repl.py probe
+OPENMV_PORT=<serial-port> python tools/deployment/deploy_modules.py
 ```
 
 MCU 端运行配置（`firmware/openmv/main.py` 顶部）：`RUN_MODE`（heartbeat/debug/collect）、`SCENARIO`（smooth/occlusion/noise/switch/mixed）、`MODE`（synthetic/real）。
