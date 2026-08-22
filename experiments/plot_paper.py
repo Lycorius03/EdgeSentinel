@@ -92,11 +92,17 @@ def _occ_rows(rows, scenario="occlusion", budget=10.0):
 # ------------------------------------------------------------------- fig 1
 
 def fig_method():
-    """UDCAT closed loop: State -> Uncertainty -> Compute -> Observation."""
+    """UDCAT closed loop: State -> Uncertainty -> Compute -> Observation.
+
+    The objective is a single title line at the top, the four boxes sit in a
+    loop with perimeter arrows (nothing crosses text), the UART output is a
+    centred bottom line, and the compute actions form a footer row. Every text
+    element lives in its own horizontal band, so no arrow or label can collide.
+    """
     import matplotlib.patches as mpatches
     import matplotlib.pyplot as plt
 
-    fig, ax = plt.subplots(figsize=(NARROW, 3.1))
+    fig, ax = plt.subplots(figsize=(NARROW, 3.2))
     ax.set_xlim(0, 10); ax.set_ylim(0, 8.9); ax.axis("off")
 
     def box(cx, cy, w, h, text, fill):
@@ -110,29 +116,30 @@ def fig_method():
             (x1, y1), (x2, y2), arrowstyle="-|>", mutation_scale=13,
             linewidth=1.0, color=PAL["dark"]))
 
-    box(2.4, 6.3, 2.7, 1.3, "State $s_t$", "#EEF1F4")
-    box(7.6, 6.3, 2.7, 1.3, "Uncertainty $U_t$", "#EEF1F4")
-    box(7.6, 2.1, 2.7, 1.3, "Action $a_t^*$", "#DCE9F5")
-    box(2.4, 2.1, 2.7, 1.3, "Observation $z_t$", "#EEF1F4")
+    # Title band (top), boxes span y 5.3-6.7 / 1.7-3.1, footer at the bottom.
+    ax.text(5.0, 8.45,
+            r"objective:  $a_t^*=\mathrm{argmax}_{a}\,\mathrm{E}[\Delta U]/C(a)$"
+            r"    s.t.  $C(a)\leq B_t$",
+            ha="center", va="center", fontsize=7.5, color=PAL["dark"])
 
-    arrow(3.75, 6.3, 6.25, 6.3)
-    arrow(7.6, 5.65, 7.6, 2.75)
-    arrow(6.25, 2.1, 3.75, 2.1)
-    arrow(2.4, 1.45, 2.4, 5.65)
+    box(2.4, 6.0, 2.6, 1.4, "State $s_t$", "#EEF1F4")
+    box(7.6, 6.0, 2.6, 1.4, "Uncertainty $U_t$", "#EEF1F4")
+    box(7.6, 2.4, 2.6, 1.4, "Action $a_t^*$", "#DCE9F5")
+    box(2.4, 2.4, 2.6, 1.4, "Observation $z_t$", "#EEF1F4")
 
-    # Core objective sits in the loop centre on a white backdrop.
-    bg = dict(facecolor="white", edgecolor="none", pad=1.5)
-    ax.text(5.0, 4.7, r"$a_t^*=\mathrm{argmax}_{a}\,\mathrm{E}[\Delta U]/C(a)$",
-            ha="center", va="center", fontsize=8, color=PAL["red"], bbox=bg)
-    ax.text(5.0, 4.15, r"s.t. $C(a)\leq B_t$", ha="center", va="center",
-            fontsize=7.5, color=PAL["dark"], bbox=bg)
-    ax.text(2.4, 0.55, r"$y_t=(c_x^{\mathrm{off}},\,\det,\,A)$",
-            ha="center", va="center", fontsize=8, color=PAL["dark"])
+    arrow(3.7, 6.0, 6.3, 6.0)      # State -> Uncertainty (top edge)
+    arrow(7.6, 5.3, 7.6, 3.1)      # Uncertainty -> Action (right edge)
+    arrow(6.3, 2.4, 3.7, 2.4)      # Action -> Observation (bottom edge)
+    arrow(2.4, 1.7, 2.4, 5.3)      # Observation -> State (left edge)
 
-    # Four compute actions along the top edge.
+    # UART output (centred, clear of the left arrow at x=2.4).
+    ax.text(5.0, 1.25, r"output:  $y_t=(c_x^{\mathrm{off}},\,\det,\,A)$",
+            ha="center", va="center", fontsize=7.5, color=PAL["dark"])
+
+    # Compute-action footer row.
     for i, (name, rad, cost) in enumerate(
             [("local", 15, 1), ("expanded", 30, 3), ("enhanced", 60, 8), ("global", 120, 15)]):
-        ax.text(1.4 + 2.4 * i, 8.1, f"{name} ({rad}px, {cost}ms)", ha="center",
+        ax.text(1.3 + 2.47 * i, 0.5, f"{name} ({rad}px, {cost}ms)", ha="center",
                 va="center", fontsize=6.5, color=PAL["dark"])
     save(fig, "udcat_fig1_method")
 
@@ -185,30 +192,25 @@ def fig_ablation(grid, rows):
     # (b) RMSE bars with the improvement vs the naive baseline on the last bar.
     ax = axes[0, 1]
     bars(ax, SHORT, rmse, rmse_s, colors, "RMSE (px)", ylim=(0, 72))
-    ax.set_xlim(-0.6, 7.2)
     pct = 100.0 * (1.0 - rmse[-1] / rmse[0])
-    ax.annotate(f"{rmse[-1]:.1f}px  ({pct:.0f}%)", (len(EXPERIMENTS) - 1, rmse[-1]),
-                textcoords="offset points", xytext=(0, 10), ha="center", fontsize=6.5,
-                color=PAL["red"], fontweight="bold")
+    ax.text(6, rmse[-1] + rmse_s[-1] + 4.5, f"{rmse[-1]:.1f}px ({pct:.0f}%)",
+            ha="center", fontsize=6.5, color=PAL["red"], fontweight="bold")
     panel(ax, "b")
 
     # (c) retention bars with the 0.9 target reference.
     ax = axes[1, 0]
     bars(ax, SHORT, ret, ret_s, colors, "Track retention", ylim=(0, 1.22))
     ax.axhline(0.9, color=PAL["grey"], ls="--", lw=0.7)
-    ax.text(0.35, 1.0, "target 0.9", fontsize=6, color=PAL["grey"])
-    ax.annotate(f"{ret[-1]:.2f}", (len(EXPERIMENTS) - 1, ret[-1]),
-                textcoords="offset points", xytext=(0, 3), ha="center", fontsize=6.5,
-                color=PAL["red"])
+    ax.text(3.5, 1.14, "target 0.9", fontsize=6, color=PAL["grey"], ha="center")
+    ax.text(6, min(ret[-1] + ret_s[-1] + 0.07, 1.19), f"{ret[-1]:.2f}",
+            ha="center", fontsize=6.5, color=PAL["red"])
     panel(ax, "c")
 
     # (d) mean uncertainty (UDCAT drives uncertainty down).
     ax = axes[1, 1]
     bars(ax, SHORT, unc, unc_s, colors, "Mean uncertainty $U_t$", ylim=(0, 0.62))
-    ax.set_xlim(-0.6, 7.5)
-    ax.annotate(f"{unc[-1]:.2f}", (len(EXPERIMENTS) - 1, unc[-1]),
-                textcoords="offset points", xytext=(0, 3), ha="center", fontsize=6.5,
-                color=PAL["red"])
+    ax.text(6, unc[-1] + unc_s[-1] + 0.05, f"{unc[-1]:.2f}",
+            ha="center", fontsize=6.5, color=PAL["red"])
     panel(ax, "d")
     save(fig, "udcat_fig2_ablation")
 
@@ -261,7 +263,7 @@ def fig_scenario(rows):
     fig, axes = plt.subplots(1, 2, figsize=(WIDE, 2.9))
     bars(axes[0], labels, ret, ret_s, PAL["blue"], "Track retention", ylim=(0, 1.22))
     axes[0].axhline(0.9, color=PAL["grey"], ls="--", lw=0.7)
-    axes[0].text(1.7, 0.99, "target 0.9", fontsize=6, color=PAL["grey"])
+    axes[0].text(4.45, 1.0, "target 0.9", fontsize=6, color=PAL["grey"], ha="center")
     panel(axes[0], "a")
     bars(axes[1], labels, rmse, rmse_s, PAL["orange"], "RMSE (px)")
     panel(axes[1], "b")
@@ -283,15 +285,15 @@ def fig_perception(perc):
     empty = [s["empty_rate"] * 100.0 for s in scen]
 
     fig, axes = plt.subplots(1, 2, figsize=(WIDE, 2.9))
-    bars(axes[0], labels, cands, cand_s, PAL["sky"], "Mean candidates", ylim=(0, 20))
+    bars(axes[0], labels, cands, cand_s, PAL["sky"], "Mean candidates", ylim=(0, 22))
     axes[0].axhline(1.0, color=PAL["grey"], ls="--", lw=0.7)
     panel(axes[0], "a")
     bars(axes[1], labels, empty, [0.0] * len(empty), PAL["red"], "Empty frames (%)",
-         ylim=(0, 16))
+         ylim=(0, 17))
     for i, v in enumerate(empty):
         if v > 0:
             axes[1].annotate(f"{v:.0f}", (i, v), textcoords="offset points",
-                             xytext=(0, 4), ha="center", fontsize=6.5, color=PAL["dark"])
+                             xytext=(0, 5), ha="center", fontsize=6.5, color=PAL["dark"])
     panel(axes[1], "b")
     save(fig, "udcat_fig5_perception")
 

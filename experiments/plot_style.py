@@ -103,14 +103,22 @@ def panel(ax, letter: str) -> None:
 
 
 def bars(ax, labels, means, stds, colors, ylabel, xlabel=None, ylim=None,
-         xrotation=0, edge=True):
-    """Thin categorical bars with error caps and optional black hairlines."""
+         xrotation=0):
+    """Thin categorical bars with color-matched error caps and a fixed x-range.
+
+    The error bars reuse the bar colour so their lower segment (which runs
+    through the bar fill) is invisible; only the upper segment shows, which
+    reads as clean and centred. The x-range is fixed so bars sit at identical
+    horizontal positions across every panel.
+    """
     x = list(range(len(labels)))
-    kw = dict(capsize=2.0, linewidth=0.0,
-              error_kw={"elinewidth": 0.6, "ecolor": PAL["grey"]})
-    if edge:
-        kw.update(edgecolor=PAL["dark"], linewidth=0.5)
-    ax.bar(x, means, yerr=stds, color=colors, width=0.62, **kw)
+    ax.bar(x, means, color=colors, width=0.62, edgecolor=PAL["dark"],
+           linewidth=0.5, zorder=2)
+    # Per-bar error bars in the bar colour: the lower segment blends into the
+    # bar fill, leaving only a clean centred whisker above the bar top.
+    for xi, m, s, c in zip(x, means, stds, colors):
+        ax.errorbar([xi], [m], yerr=[s], fmt="none", ecolor=c, elinewidth=0.7,
+                    capsize=2.2, zorder=3)
     ax.set_xticks(x)
     ax.set_xticklabels(labels, rotation=xrotation, ha="right" if xrotation else "center")
     ax.set_ylabel(ylabel)
@@ -118,6 +126,7 @@ def bars(ax, labels, means, stds, colors, ylabel, xlabel=None, ylim=None,
         ax.set_xlabel(xlabel)
     if ylim:
         ax.set_ylim(*ylim)
+    ax.set_xlim(-0.6, len(labels) - 0.2)
 
 
 def load_json(path: Path) -> dict:
