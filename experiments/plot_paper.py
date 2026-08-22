@@ -294,15 +294,16 @@ def fig_perception(perc):
     empty = [s["empty_rate"] * 100.0 for s in scen]
 
     fig, axes = plt.subplots(1, 2, figsize=(WIDE, 2.9))
-    bars(axes[0], labels, cands, cand_s, PAL["sky"], "Mean candidates", ylim=(0, 22))
+    bars(axes[0], labels, cands, cand_s, PAL["sky"], "Mean candidates", ylim=(0, 11))
     axes[0].axhline(1.0, color=PAL["grey"], ls="--", lw=0.7)
+    axes[0].text(2.8, 1.7, "target only", fontsize=6, color=PAL["grey"], ha="center")
     panel(axes[0], "a")
     bars(axes[1], labels, empty, [0.0] * len(empty), PAL["red"], "Empty frames (%)",
-         ylim=(0, 17))
+         ylim=(0, 16))
     for i, v in enumerate(empty):
-        if v > 0:
-            axes[1].annotate(f"{v:.0f}", (i, v), textcoords="offset points",
-                             xytext=(0, 5), ha="center", fontsize=6.5, color=PAL["dark"])
+        # Explicit labels on every bar so the measured zeros read as data.
+        axes[1].annotate(f"{v:.0f}", (i, v), textcoords="offset points",
+                         xytext=(0, 3), ha="center", fontsize=6, color=PAL["dark"])
     panel(axes[1], "b")
     save(fig, "udcat_fig5_perception")
 
@@ -315,20 +316,25 @@ def fig_nis(calib_path):
     from udcat.calibration.nis_consistency import CHI2_LOW, CHI2_HIGH
 
     raw = load_raw(Path(calib_path))
-    old = [n for n in replay(raw, KfParams(8.0, 2.0, 0.5)) if n <= 30.0]
-    new = [n for n in replay(raw, KfParams(32.0, 2.0, 1.0)) if n <= 30.0]
+    # Show the gate region (0-18); the far tail (NIS > 18) is a tiny outlier
+    # fraction and only adds empty space.
+    xmax = 18.0
+    old = [n for n in replay(raw, KfParams(8.0, 2.0, 0.5)) if n <= xmax]
+    new = [n for n in replay(raw, KfParams(32.0, 2.0, 1.0)) if n <= xmax]
 
     fig, axes = plt.subplots(1, 2, figsize=(WIDE, 2.9))
     ax = axes[0]
-    bins = np.linspace(0, 30, 60)
-    ax.hist(old, bins=bins, alpha=0.6, color=PAL["grey"], label="R=8 (pre-calibration)")
-    ax.hist(new, bins=bins, alpha=0.9, histtype="step", linewidth=1.2,
-            edgecolor=PAL["blue"], label="R=32 (calibrated)")
-    x = np.linspace(0, 30, 200)
+    bins = np.linspace(0, xmax, 72)
+    ax.hist(old, bins=bins, alpha=0.55, color=PAL["grey"],
+            label="R=8 (pre-calibration)")
+    ax.hist(new, bins=bins, alpha=0.6, color=PAL["blue"],
+            label="R=32 (calibrated)")
+    x = np.linspace(0, xmax, 200)
     width = bins[1] - bins[0]
     ax.plot(x, 0.5 * np.exp(-x / 2) * len(new) * width, color=PAL["dark"], lw=1.0,
             label=r"$\chi^2_2$")
     ax.axvline(CHI2_HIGH, color=PAL["red"], ls="--", lw=0.9, label=f"gate {CHI2_HIGH:.0f}")
+    ax.set_xlim(0, xmax)
     ax.set_xlabel("NIS"); ax.set_ylabel("Frames")
     ax.legend(fontsize=6, loc="upper right", frameon=False)
     panel(ax, "a")
@@ -339,14 +345,15 @@ def fig_nis(calib_path):
     for r in rs:
         nis = replay(raw, KfParams(r, 2.0, 1.0))
         rates.append(sum(1 for n in nis if CHI2_LOW <= n <= CHI2_HIGH) / len(nis))
+    r32 = rates[rs.index(32.0)]
     ax.plot(rs, rates, marker="o", ms=3.5, color=PAL["green"], lw=1.3)
     ax.axvline(32.0, color=PAL["red"], ls="--", lw=0.9)
-    ax.annotate(f"selected R={32.0:.0f}\n({rates[-1]:.2f})", xy=(32.0, rates[-1]),
-                xytext=(40, rates[-1] + 0.09), fontsize=6.5, color=PAL["red"],
+    ax.annotate(f"selected R=32\n({r32:.2f})", xy=(32.0, r32), xytext=(42, r32 + 0.04),
+                fontsize=6.5, color=PAL["red"],
                 arrowprops=dict(arrowstyle="-|>", color=PAL["red"], lw=0.7))
     ax.set_xlabel("Measurement noise $R_{\\mathrm{base}}$")
     ax.set_ylabel("Consistency rate")
-    ax.set_ylim(0.4, 0.9)
+    ax.set_ylim(0.52, 0.78)
     panel(ax, "b")
     save(fig, "udcat_fig6_nis_calibration")
 
@@ -418,33 +425,39 @@ def fig_adaptivity():
     lost = [r["lost_frames"] > 0 for r in rows]
 
     fig, axes = plt.subplots(3, 1, figsize=(WIDE, 5.2), sharex=True,
-                             gridspec_kw={"hspace": 0.12})
+                             gridspec_kw={"hspace": 0.2})
     for ax in axes:
-        ax.fill_between(f, 0, 1, where=lost, color=PAL["orange"], alpha=0.25,
+        ax.fill_between(f, 0, 1, where=lost, color=PAL["orange"], alpha=0.22,
                         transform=ax.get_xaxis_transform())
-    axes[0].step(f, cost, where="post", color=PAL["red"], lw=1.3)
+    # Temporal alignment lines: escalation at f50, recovery at f55.
+    for x_ev in (50.0, 55.0):
+        for ax in axes:
+            ax.axvline(x_ev, color=PAL["grey"], ls="--", lw=0.6, alpha=0.6, zorder=1)
+    axes[0].step(f, cost, where="post", color=PAL["red"], lw=1.3, zorder=2)
     axes[0].set_ylabel("Compute cost\n(ms/frame)", labelpad=1)
     axes[0].set_ylim(0, 8)
-    axes[0].annotate("escalate\nlocal -> expanded", xy=(51, 6), xytext=(67, 7.4),
-                     fontsize=6.5, color=PAL["red"], va="center",
+    axes[0].annotate("escalate", xy=(50, 6), xytext=(52.6, 7.2), fontsize=6.5,
+                     color=PAL["red"], ha="center",
                      arrowprops=dict(arrowstyle="-|>", color=PAL["red"], lw=0.7))
     panel(axes[0], "a")
-    axes[1].plot(f, rad, color=PAL["blue"], lw=1.2)
+    axes[1].plot(f, rad, color=PAL["blue"], lw=1.2, zorder=2)
     axes[1].set_ylabel("Search radius\n(px)", labelpad=1)
     axes[1].set_ylim(0, 40)
-    axes[1].annotate("grow", xy=(52.5, 30), xytext=(60, 36), fontsize=6.5,
-                     color=PAL["blue"], arrowprops=dict(arrowstyle="-|>", color=PAL["blue"], lw=0.7))
+    axes[1].annotate("radius grows", xy=(52, 30), xytext=(58, 36), fontsize=6.5,
+                     color=PAL["blue"], ha="center",
+                     arrowprops=dict(arrowstyle="-|>", color=PAL["blue"], lw=0.7))
     panel(axes[1], "b")
-    axes[2].plot(f, unc, color=PAL["green"], lw=1.4)
+    axes[2].plot(f, unc, color=PAL["green"], lw=1.4, zorder=2)
     axes[2].set_ylabel("Uncertainty $U_t$", labelpad=1)
-    axes[2].set_ylim(0.1, 0.35)
+    axes[2].set_ylim(0.12, 0.36)
     axes[2].set_yticks([0.15, 0.20, 0.25, 0.30])
-    axes[2].set_xticks(range(0, 86, 10))
+    axes[2].set_xticks(range(40, 63, 5))
     axes[2].set_xlabel("Frame")
-    axes[2].annotate("recovers", xy=(55.5, 0.20), xytext=(67, 0.305), fontsize=6.5,
-                     color=PAL["green"], arrowprops=dict(arrowstyle="-|>", color=PAL["green"], lw=0.7))
+    axes[2].annotate("recovers", xy=(55.5, 0.20), xytext=(58.2, 0.315), fontsize=6.5,
+                     color=PAL["green"], ha="center",
+                     arrowprops=dict(arrowstyle="-|>", color=PAL["green"], lw=0.7))
     panel(axes[2], "c")
-    axes[0].set_xlim(0, 86)
+    axes[0].set_xlim(38, 62)
     save(fig, "udcat_fig8_adaptivity")
 
 
@@ -462,7 +475,7 @@ def fig_recovery():
     r10 = [r["reacquisition_radius"] for r in hi]
 
     fig, ax = plt.subplots(figsize=(NARROW, 2.6))
-    ax.fill_between(f5, 0, 1, where=lost5, color=PAL["orange"], alpha=0.25,
+    ax.fill_between(f5, 0, 1, where=lost5, color=PAL["orange"], alpha=0.2,
                     transform=ax.get_xaxis_transform())
     ax.text(48, 0.6, "occlusion", fontsize=6.5, color=PAL["orange"],
             transform=ax.get_xaxis_transform(), ha="center")
@@ -470,14 +483,14 @@ def fig_recovery():
             lw=1.1, label="B=5 ms (starved)", zorder=3)
     ax.plot(f10, r10, marker="s", ms=3.0, mec=PAL["dark"], mew=0.3, color=PAL["green"],
             lw=1.1, label="B=10 ms", zorder=3)
-    ax.annotate("no recovery", xy=(80, 15.5), xytext=(72, 24), fontsize=6.5,
+    ax.annotate("no recovery", xy=(76, 15.5), xytext=(68, 19), fontsize=6.5,
                 color=PAL["grey"],
                 arrowprops=dict(arrowstyle="-|>", color=PAL["grey"], lw=0.7))
-    ax.annotate("recaptures @ f55", xy=(55, 28), xytext=(58, 36), fontsize=6.5,
+    ax.annotate("recaptures @ f55", xy=(55, 28), xytext=(56.5, 34.5), fontsize=6.5,
                 color=PAL["green"],
                 arrowprops=dict(arrowstyle="-|>", color=PAL["green"], lw=0.7))
     ax.set_xlabel("Frame"); ax.set_ylabel("Search radius (px)")
-    ax.set_ylim(0, 40)
+    ax.set_ylim(0, 36)
     ax.set_xlim(0, 86)
     ax.set_xticks(range(0, 86, 10))
     ax.legend(fontsize=6, loc="upper left", frameon=False)
