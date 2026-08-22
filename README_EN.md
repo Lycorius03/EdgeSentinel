@@ -27,8 +27,7 @@
 - [8. Limitations and Honesty](#8-limitations-and-honesty)
 - [9. Repository Layout](#9-repository-layout)
 - [10. Quick Start](#10-quick-start)
-- [11. Citation](#11-citation)
-- [12. License](#12-license)
+- [11. License](#11-license)
 
 ---
 
@@ -391,22 +390,6 @@ On-device runtime config (`firmware/openmv/main.py` header): `RUN_MODE` (heartbe
 
 ---
 
-## 11. Citation
-
-If this project is useful to your work, please cite:
-
-```bibtex
-@misc{edgesentinel2026udcat,
-  author       = {Lycorius03},
-  title        = {EdgeSentinel: Uncertainty-Driven Compute-Adaptive Tracking
-                  (UDCAT) for Continuous Visual Tracking on Resource-Constrained MCUs},
-  year         = {2026},
-  howpublished = {\url{https://github.com/Lycorius03/EdgeSentinel}}
-}
-```
-
----
-
-## 12. License
+## 11. License
 
 [MIT License](LICENSE), Copyright (c) 2026 [Lycorius03](https://github.com/Lycorius03).
