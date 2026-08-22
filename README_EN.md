@@ -44,6 +44,8 @@ This project proposes **UDCAT (Uncertainty-Driven Compute-Adaptive Tracking)**, 
 
 Across **2100** real-trajectory replay experiments (4 device trajectories × 5 scenarios × 5 budgets × 7 ablation stages × 3 seeds), UDCAT reduces tracking error from 54.2px (naive baseline) to **5.8px (−89%)**, keeps ≥0.86 track retention on challenging occlusion/switch scenarios, and is fully calibrated offline from real-device data — all with **zero deep-learning inference and zero network training** in the real-time chain.
 
+> **Hardware scope**: all calibrated parameters, experimental data and results in this project are based on the local hardware environment (OpenMV H7 Plus / STM32H743, Cortex-M7 @ 480MHz, firmware v5.0.0, OV5640 csi camera). When porting to other MCUs, cameras or software stacks, re-tune the HSV thresholds, Kalman noise and rule thresholds to your actual hardware and software, and re-calibrate; do not reuse the defaults blindly.
+
 ---
 
 ## 1. Background and Motivation
@@ -323,6 +325,7 @@ PYTHONPATH=src python -m experiments.realdata --data-dir data/ball_video \
 - **NIS consistency ceiling**: pushed-ball motion is non-stationary, so the χ² consistency rate cannot reach the 0.9 target (measured ceiling ≈0.73).
 - **Perception dependence**: the 13% multi-light empty rate is a physical limit of HSV color segmentation; LAB-space or deep features would be needed (beyond the current real-time constraints).
 - **No data leakage**: calibration and evaluation sets are strictly separated, enforced by the `storage.py` contract.
+- **Hardware/software dependence**: calibrated parameters and experimental results are based on the local hardware (OpenMV H7 Plus, firmware v5.0.0); when porting to other MCUs, cameras or software stacks, re-tune thresholds and parameters to the actual environment and re-calibrate.
 
 ---
 
