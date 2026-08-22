@@ -266,7 +266,7 @@ The firmware (`firmware/openmv/`) is a MicroPython port with no numpy, semantica
 
 **Findings.** Under pushed-ball dynamics the constant-velocity model has NIS p95≈15, so the gate is relaxed from the theoretical $\chi^2_{0.95}(2)=5.991$ to 15 and `R_base` is calibrated from 8 to 32. Honest note: a pushed ball is a non-stationary process, so the χ² consistency rate plateaus around 0.73 — the 0.9 target is unattainable.
 
-**Motion model comparison.** The second-order `MiniKF_CA` (after fixing F·P·F^T and covariance unpacking): gate-pass rate 0.767 vs 0.757 for CV, median |estimate−measurement| **2.02 vs 8.65px** — CA is no worse and better on the headline metrics; the PC-side grid keeps CV as default, with CA available for smoother (real-car) motion.
+**Motion model comparison.** The second-order `MiniKF_CA` (after fixing $F P F^{\mathsf{T}}$ and covariance unpacking): gate-pass rate 0.767 vs 0.757 for CV, median |estimate−measurement| **2.02 vs 8.65px** — CA is no worse and better on the headline metrics; the PC-side grid keeps CV as default, with CA available for smoother (real-car) motion.
 
 ### 5.7 Qualitative analysis (Fig. 7–9)
 
