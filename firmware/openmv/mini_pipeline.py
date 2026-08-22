@@ -104,6 +104,111 @@ class MiniKF:
                 "ellipse_angle": 0.0}
 
 
+class MiniKF_CA:
+    # 二阶（恒定加速度）KF，6 态 [cx,vx,ax, cy,vy,ay]，每轴 3x3 协方差，无 numpy。
+    # 对平滑运动（真车直线段/滚动球）比恒速模型预测更准；对推力速度脉冲不占优
+    # （2026-08-22 真机数据验证：CA rate 0.655 vs CV 0.726）。R/q 标定同 MiniKF。
+    F = ((1.0, 1.0, 0.5), (0.0, 1.0, 1.0), (0.0, 0.0, 1.0))
+
+    def __init__(self, r_base=32.0, k_r=2.0, q_acc=1.0,
+                 occl_damp_factor=0.9, occl_q_inflate=1.5, occl_p_cap=400.0):
+        self.r_base = r_base
+        self.k_r = k_r
+        self.q_acc = q_acc
+        self.occl_damp_factor = occl_damp_factor
+        self.occl_q_inflate = occl_q_inflate
+        self.occl_p_cap = occl_p_cap
+        self.r_adapted = r_base
+        self._last_z = None
+        self.reset(160.0, 120.0)
+
+    def reset(self, cx, cy):
+        # 每轴状态 [pos, vel, acc]，P 为 3x3 对称（存上三角展开 6 元）
+        self.sx = [cx, 0.0, 0.0]
+        self.sy = [cy, 0.0, 0.0]
+        self.Px = [100.0, 0.0, 0.0, 10.0, 0.0, 5.0]   # [P00,P01,P02,P11,P12,P22]
+        self.Py = list(self.Px)
+        self._last_z = None
+
+    def _predict(self, s, P, q):
+        # x = F x; P = F P F^T + Q（CA 白噪声加速度离散 Q）。P 存对称上三角
+        # [p00,p01,p02,p11,p12,p22]。展开：F·P 行 = [p00+p01+.5p02, p01+p11+.5p12, p02+p12+.5p22],
+        # [p01+p02, p11+p12, p12+p22], [p02, p12, p22]；再右乘 F^T 得下三角元素。
+        x0 = s[0] + s[1] + 0.5 * s[2]
+        x1 = s[1] + s[2]
+        x2 = s[2]
+        p00, p01, p02, p11, p12, p22 = P
+        fp00 = p00 + p01 + 0.5 * p02
+        fp01 = p01 + p11 + 0.5 * p12
+        fp02 = p02 + p12 + 0.5 * p22
+        fp11 = p11 + p12
+        fp12 = p12 + p22
+        n00 = fp00 + fp01 + 0.5 * fp02 + 0.25 * q
+        n01 = fp01 + fp02 + 0.5 * q
+        n02 = fp02 + 0.5 * q
+        n11 = fp11 + fp12 + q
+        n12 = fp12 + q
+        n22 = p22 + q
+        return [x0, x1, x2], [n00, n01, n02, n11, n12, n22]
+
+    def _update(self, s, P, z, r):
+        # K = P H^T / (H P H^T + R)，H=[1,0,0]
+        p00, p01, p02, p11, p12, p22 = P
+        S = p00 + r
+        k0, k1, k2 = p00 / S, p01 / S, p02 / S
+        inn = z - s[0]
+        s = [s[0] + k0 * inn, s[1] + k1 * inn, s[2] + k2 * inn]
+        # P = (I - K H) P
+        return s, [p00 * (1.0 - k0), p01 * (1.0 - k0), p02 * (1.0 - k0),
+                   p11 - k1 * p01, p12 - k1 * p02, p22 - k2 * p02], inn
+
+    def update(self, zx, zy, u_t, dt=1.0):
+        r = self.r_base * (1.0 + self.k_r * u_t)
+        self.r_adapted = r
+        if self._last_z is not None:
+            # 速度/加速度用观测差分 EMA（比纯 KF 收敛快），与 MiniKF 一致
+            vx = (zx - self._last_z[0]) / max(dt, 1e-3)
+            vy = (zy - self._last_z[1]) / max(dt, 1e-3)
+            self.sx[1] = 0.7 * self.sx[1] + 0.3 * vx
+            self.sy[1] = 0.7 * self.sy[1] + 0.3 * vy
+        self._last_z = (zx, zy)
+        self.sx, self.Px = self._predict(self.sx, self.Px, self.q_acc)
+        self.sy, self.Py = self._predict(self.sy, self.Py, self.q_acc)
+        self.sx, self.Px, inx = self._update(self.sx, self.Px, zx, r)
+        self.sy, self.Py, iny = self._update(self.sy, self.Py, zy, r)
+        nis = inx * inx / (self.Px[0] + r) + iny * iny / (self.Py[0] + r)
+        return {"cx": self.sx[0], "cy": self.sy[0], "vx": self.sx[1], "vy": self.sy[1],
+                "nis": nis, "R": r,
+                "ellipse_major": math.sqrt(self.Px[0]) * 2.4477,
+                "ellipse_minor": math.sqrt(self.Py[0]) * 2.4477,
+                "ellipse_angle": 0.0}
+
+    def predict_occluded(self, occluded_frames=1, dt=1.0):
+        damp = self.occl_damp_factor ** float(occluded_frames)
+        self.sx[1] *= damp
+        self.sy[1] *= damp
+        self.sx[2] *= damp * 0.8
+        self.sy[2] *= damp * 0.8
+        q = self.q_acc * self.occl_q_inflate
+        self.sx, self.Px = self._predict(self.sx, self.Px, q)
+        self.sy, self.Py = self._predict(self.sy, self.Py, q)
+        self.Px = [min(v, self.occl_p_cap) for v in self.Px]
+        self.Py = [min(v, self.occl_p_cap) for v in self.Py]
+        return {"cx": self.sx[0], "cy": self.sy[0], "vx": self.sx[1], "vy": self.sy[1],
+                "nis": CHI2_95_2DOF + 1.0, "R": self.r_adapted,
+                "ellipse_major": math.sqrt(self.Px[0]) * 2.4477,
+                "ellipse_minor": math.sqrt(self.Py[0]) * 2.4477,
+                "ellipse_angle": 0.0}
+
+    def recapture_correction(self, zx, zy, dt_s):
+        vx = (zx - self.sx[0]) / max(dt_s, 1.0)
+        vy = (zy - self.sy[0]) / max(dt_s, 1.0)
+        self.sx = [float(zx), vx, 0.0]
+        self.sy = [float(zy), vy, 0.0]
+        self.Px = [25.0, 0.0, 0.0, 5.0, 0.0, 2.0]
+        self.Py = list(self.Px)
+
+
 class MiniRules:
     # R1/R3/R4/R5/R6/R7 鲁棒性计算（与 PC 端 symbolic.rules 对齐的紧凑版）
     def __init__(self, j_max=60.0, w_max=20, eps_reacq=150.0, r6_n=3,

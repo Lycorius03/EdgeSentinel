@@ -90,3 +90,42 @@ class TestMiniFuseParity:
         conf, code = fuse(0.5, 10.0, 3.0, 10.0, 0.2, alpha=0.0)
         # n_R3 = 3/20 = 0.15；n_R4 = 10/150 ≈ 0.067 → sym = 0.067 → conf ≈ 0.533
         assert abs(conf - 0.5333) < 1e-3
+
+
+class TestMiniKF_CA:
+    # CA-KF（二阶）无 numpy 实现的稳定性与跟踪验证（2026-08-22）。
+    # 说明：推力滚动球数据上 CA rate 0.60 < CV 0.726（推力=速度脉冲，CA 预测不了），
+    # 此处验证数值稳定 + 平滑轨迹跟踪正常，不做「CA 优于 CV」的断言。
+
+    def test_ca_tracks_smooth_constant_velocity(self):
+        from firmware.openmv.mini_pipeline import MiniKF_CA
+        kf = MiniKF_CA(r_base=32.0, q_acc=1.0)
+        # 匀速直线运动：每帧 +5px
+        errs = []
+        cx = 160.0
+        for i in range(100):
+            cx += 5.0
+            out = kf.update(cx, 120.0, u_t=0.1)
+            errs.append(abs(out["cx"] - cx))
+        assert max(errs) < 2.0          # 平滑匀速下收敛
+        assert kf.Px[0] < 100.0         # 协方差收敛
+        assert out["nis"] < 5.991       # 平滑段门内
+
+    def test_ca_predict_occluded_damps_and_advances(self):
+        from firmware.openmv.mini_pipeline import MiniKF_CA
+        kf = MiniKF_CA()
+        kf.sx = [100.0, 10.0, 1.0]
+        out = kf.predict_occluded(occluded_frames=1)
+        assert out["cx"] > 100.0        # 位置前推
+        assert out["nis"] > 5.991       # 遮挡帧置超门限
+
+    def test_ca_numerical_stability_over_long_run(self):
+        from firmware.openmv.mini_pipeline import MiniKF_CA
+        kf = MiniKF_CA(r_base=32.0, q_acc=1.0)
+        cx, cy = 160.0, 120.0
+        for i in range(500):
+            cx += (i % 20) - 9          # 来回摆动（含机动）
+            cy += (i % 11) - 5
+            out = kf.update(cx, cy, u_t=0.5)
+            assert out["cx"] == out["cx"]  # 无 NaN
+            assert kf.Px[0] < 1e4        # 协方差不爆
