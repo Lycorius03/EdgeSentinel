@@ -175,7 +175,7 @@ def fig_ablation(grid, rows):
     # Leader-line labels around the point cloud (explicit data positions).
     label_pos = {"b0_blob": (62.0, 0.72), "b1_blob_kalman": (50.5, 0.62),
                  "b2_association": (20.5, 0.32), "b3_identity": (3.5, 0.36),
-                 "b4_adaptive_roi": (7.5, 0.72), "b5_progressive_reacquisition": (3.2, 0.90),
+                 "b4_adaptive_roi": (7.5, 0.72), "b5_progressive_reacquisition": (4.6, 0.93),
                  "full_udcat": (10.5, 0.86)}
     for i, e in enumerate(EXPERIMENTS):
         ax.annotate(SHORT[i], xy=(rmse[i], ret[i]), xytext=label_pos[e], fontsize=6.2,
@@ -185,7 +185,7 @@ def fig_ablation(grid, rows):
     ax.set_ylabel("Track retention")
     ax.set_xlim(0, 66); ax.set_ylim(0.2, 1.0)
     ax.set_xticks([0, 20, 40, 60]); ax.set_xticklabels(["0", "20", "40", "60"])
-    ax.annotate("ideal", xy=(1.5, 0.94), xytext=(1.0, 0.985), fontsize=6.5,
+    ax.annotate("ideal", xy=(0.8, 0.975), xytext=(2.2, 0.99), fontsize=6.5,
                 color=PAL["green"], arrowprops=dict(arrowstyle="-|>", color=PAL["green"], lw=0.8))
     panel(ax, "a")
 
@@ -265,7 +265,7 @@ def fig_scenario(rows):
     axes[0].axhline(0.9, color=PAL["grey"], ls="--", lw=0.7)
     axes[0].text(4.45, 1.0, "target 0.9", fontsize=6, color=PAL["grey"], ha="center")
     panel(axes[0], "a")
-    bars(axes[1], labels, rmse, rmse_s, PAL["orange"], "RMSE (px)")
+    bars(axes[1], labels, rmse, rmse_s, PAL["orange"], "RMSE (px)", ylim=(0, 30))
     panel(axes[1], "b")
     save(fig, "udcat_fig4_scenario")
 

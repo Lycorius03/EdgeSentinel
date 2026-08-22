@@ -112,6 +112,8 @@ def bars(ax, labels, means, stds, colors, ylabel, xlabel=None, ylim=None,
     horizontal positions across every panel.
     """
     x = list(range(len(labels)))
+    if isinstance(colors, str):
+        colors = [colors] * len(labels)
     ax.bar(x, means, color=colors, width=0.62, edgecolor=PAL["dark"],
            linewidth=0.5, zorder=2)
     # Per-bar error bars in the bar colour: the lower segment blends into the
