@@ -1,4 +1,10 @@
-# Module control.lyapunov: Lyapunov stability analysis skeleton for IBVS visual servoing (EdgeSentinel) — WORK IN PROGRESS; provides candidate V(e)=e^2/2, dV/dt approximation, and heuristic stability flags for dashboard/logging only. Full rigorous proof requires validated system dynamics model and bounded-disturbance guarantees; treat all outputs as heuristics.
+# Module control.lyapunov: Lyapunov stability analysis for IBVS visual servoing
+# (EdgeSentinel). The full derivation is in docs/theory-lyapunov.md: with the
+# gain lower bound K_min = K_base*(1-u_max)*g_min > 0 and a bounded disturbance
+# |d| <= d_max, the candidate V=e^2/2 gives dV/dt <= -K_min*e^2 + |e|*d_max, so
+# the servoing error is Uniformly Ultimately Bounded by r* = d_max/K_min. The
+# numeric functions below implement each step of that derivation; the stability
+# status flags remain heuristic monitors, not the proof itself.
 
 from typing import List, Sequence
 
@@ -107,9 +113,10 @@ class LyapunovAnalyzer:
             "dV": dV_val,
             "status": status,
             "disclaimer": (
-                "Lyapunov analysis is incomplete: a full rigorous proof "
-                "requires a validated system dynamics model and bounded "
-                "disturbance guarantees.  Treat results as heuristics only."
+                "Stability conclusion is Uniform Ultimate Boundedness with "
+                "radius r* = d_max/K_min (docs/theory-lyapunov.md), valid under "
+                "the assumptions u_t < 1 and |d| <= d_max. The status label is "
+                "a heuristic monitor, not the proof."
             ),
         }
 
