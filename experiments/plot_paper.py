@@ -171,54 +171,53 @@ def fig_ablation(grid, rows):
     ax = axes[0, 0]
     for i in range(len(EXPERIMENTS) - 1):
         ax.plot([rmse[i], rmse[i + 1]], [ret[i], ret[i + 1]], color=PAL["light"],
-                linewidth=1.2, zorder=1)
+                linewidth=1.0, zorder=1)
     ax.errorbar(rmse, ret, xerr=rmse_s, yerr=ret_s, fmt="none", ecolor=PAL["grey"],
-                elinewidth=0.7, capsize=2.2, zorder=2)
-    markers = ["o", "s", "o", "^", "s", "^", "D"]
+                elinewidth=0.6, capsize=2.0, zorder=2)
     for i in range(6):
-        ax.scatter([rmse[i]], [ret[i]], s=34, marker=markers[i], color=colors[i], zorder=3,
+        ax.scatter([rmse[i]], [ret[i]], s=36, marker="o", color=colors[i], zorder=4,
                    edgecolor=PAL["dark"], linewidth=0.4)
-    ax.scatter([rmse[6]], [ret[6]], s=50, marker=markers[6], color=PAL["red"], zorder=3,
+    ax.scatter([rmse[6]], [ret[6]], s=52, marker="D", color=PAL["red"], zorder=4,
                edgecolor=PAL["dark"], linewidth=0.4)
-    # Leader-line labels around the point cloud (explicit data positions).
-    label_pos = {"b0_blob": (62.0, 0.72), "b1_blob_kalman": (50.5, 0.62),
-                 "b2_association": (20.5, 0.32), "b3_identity": (3.5, 0.36),
-                 "b4_adaptive_roi": (7.5, 0.72), "b5_progressive_reacquisition": (4.6, 0.93),
-                 "full_udcat": (10.5, 0.86)}
+    # Short leaders + white boxes so labels sit by their point without crossing.
+    bbox = dict(boxstyle="round,pad=0.15", fc="white", ec="none", alpha=0.9)
+    label_off = {"b0_blob": (2, 6), "b1_blob_kalman": (2, -7),
+                 "b2_association": (4, -6), "b3_identity": (-5, -4),
+                 "b4_adaptive_roi": (6, -2), "b5_progressive_reacquisition": (-6, 4),
+                 "full_udcat": (12, 4)}
     for i, e in enumerate(EXPERIMENTS):
-        ax.annotate(SHORT[i], xy=(rmse[i], ret[i]), xytext=label_pos[e], fontsize=6.2,
-                    color=PAL["dark"], ha="center",
-                    arrowprops=dict(arrowstyle="-", color=PAL["grey"], lw=0.5))
+        ax.annotate(SHORT[i], xy=(rmse[i], ret[i]), textcoords="offset points",
+                    xytext=label_off[e], fontsize=6.5, color=PAL["dark"], ha="center",
+                    bbox=bbox, arrowprops=dict(arrowstyle="-", color=PAL["grey"], lw=0.4))
     ax.set_xlabel("RMSE (px), lower is better")
     ax.set_ylabel("Track retention")
-    ax.set_xlim(0, 66); ax.set_ylim(0.2, 1.0)
+    ax.set_xlim(0, 64); ax.set_ylim(0.25, 1.08)
     ax.set_xticks([0, 20, 40, 60]); ax.set_xticklabels(["0", "20", "40", "60"])
-    ax.annotate("ideal", xy=(0.8, 0.975), xytext=(2.2, 0.99), fontsize=6.5,
+    ax.annotate("ideal", xy=(1.5, 0.95), xytext=(2.5, 0.99), fontsize=6.5,
                 color=PAL["green"], arrowprops=dict(arrowstyle="-|>", color=PAL["green"], lw=0.8))
     panel(ax, "a")
 
-    # (b) RMSE bars with the improvement vs the naive baseline on the last bar.
+    # (b) RMSE bars; every bar is labelled so the sub-15px stages stay readable.
     ax = axes[0, 1]
     bars(ax, SHORT, rmse, rmse_s, colors, "RMSE (px)", ylim=(0, 72))
+    for i in range(len(EXPERIMENTS)):
+        ax.text(i, rmse[i] + rmse_s[i] + 2.2, f"{rmse[i]:.1f}", ha="center",
+                fontsize=5.8, color=PAL["dark"])
     pct = 100.0 * (1.0 - rmse[-1] / rmse[0])
-    ax.text(6, rmse[-1] + rmse_s[-1] + 4.5, f"{rmse[-1]:.1f}px ({pct:.0f}%)",
-            ha="center", fontsize=6.5, color=PAL["red"], fontweight="bold")
+    ax.text(6, rmse[-1] + rmse_s[-1] + 5.5, f"(-{pct:.0f}%)", ha="center",
+            fontsize=6.5, color=PAL["red"], fontweight="bold")
     panel(ax, "b")
 
     # (c) retention bars with the 0.9 target reference.
     ax = axes[1, 0]
     bars(ax, SHORT, ret, ret_s, colors, "Track retention", ylim=(0, 1.22))
     ax.axhline(0.9, color=PAL["grey"], ls="--", lw=0.7)
-    ax.text(3.5, 1.14, "target 0.9", fontsize=6, color=PAL["grey"], ha="center")
-    ax.text(6, min(ret[-1] + ret_s[-1] + 0.07, 1.19), f"{ret[-1]:.2f}",
-            ha="center", fontsize=6.5, color=PAL["red"])
+    ax.text(5.5, 1.03, "target 0.9", fontsize=6, color=PAL["grey"], ha="center")
     panel(ax, "c")
 
     # (d) mean uncertainty (UDCAT drives uncertainty down).
     ax = axes[1, 1]
     bars(ax, SHORT, unc, unc_s, colors, "Mean uncertainty $U_t$", ylim=(0, 0.62))
-    ax.text(6, unc[-1] + unc_s[-1] + 0.05, f"{unc[-1]:.2f}",
-            ha="center", fontsize=6.5, color=PAL["red"])
     panel(ax, "d")
     save(fig, "udcat_fig2_ablation")
 
