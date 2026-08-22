@@ -9,8 +9,8 @@ class FusionJudge:
     # Fuses raw detector confidence with symbolic rule robustness. Uses alpha-blended fusion: final = alpha * detector + (1-alpha) * symbolic, where the symbolic margin is derived from normalized R3 and R4 robustness combined via STL conjunction semantics (min). Hard violations (R1 teleport, R4 severe reacquisition error) override the fusion and force final_confidence = 0.0 regardless of detector output. Attributes: alpha: Fusion weight in [0, 1]; J_max: R1 jump tolerance; W_max: R3 occlusion window size; eps_reacq: R4 reacquisition tolerance.
 
     def __init__(self,
-                 alpha: float = 0.6,
-                 J_max: float = 48,
+                 alpha: float = 0.7,
+                 J_max: float = 60,
                  W_max: float = 5,
                  eps_reacq: float = 20,
                  beta: float = 0.5):

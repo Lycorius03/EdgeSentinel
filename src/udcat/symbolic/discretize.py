@@ -42,7 +42,7 @@ class Discretizer:
         }
         da_thresholds = {
             "stable": cfg.get("delta_a_stable", 0.10),
-            "burst": cfg.get("delta_a_burst", 0.60),
+            "burst": cfg.get("delta_a_burst", 0.4),
         }
         self._motion_disc = MotionDiscretizer(
             dp_thresholds=dp_thresholds,

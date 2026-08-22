@@ -8,7 +8,7 @@ from udcat.control.gain_scheduler import GainScheduler
 
 # Module-level defaults
 DEFAULT_K_BASE: float = 1.0
-DEFAULT_AREA_REF: float = 2000.0
+DEFAULT_AREA_REF: float = 5000.0
 DEFAULT_G_MIN: float = 0.1
 DEFAULT_G_MAX: float = 5.0
 

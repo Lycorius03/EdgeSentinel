@@ -52,7 +52,7 @@ _DEFAULT_CONFIG: Dict[str, Any] = {
         "delta_a_stable": 0.1,
         "delta_a_grow": 0.3,
         "delta_a_shrink": 0.3,
-        "delta_a_burst": 0.6,
+        "delta_a_burst": 0.4,
     },
     "decision": {
         "conf_threshold_low": 0.2,

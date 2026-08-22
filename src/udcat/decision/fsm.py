@@ -30,20 +30,24 @@ class FSMManager:
         decision_cfg = config.get("decision", {})
 
         self.conf_threshold_low = float(
-            decision_cfg.get("conf_threshold_low", 0.3)
+            decision_cfg.get("conf_threshold_low", 0.2)
         )
         self.conf_threshold_mid = float(
-            decision_cfg.get("conf_threshold_mid", 0.6)
+            decision_cfg.get("conf_threshold_mid", 0.5)
         )
 
         self.current_state = FSMState.INIT
         self.previous_state = FSMState.INIT
         self.state_duration_frames = 0
-        # Hysteresis: require N consecutive consistent events before state change
+        # Hysteresis: require N consecutive consistent events before state change.
+        # Configurable via decision.hysteresis_* so tuning no longer needs a code edit.
         self._hysteresis_counter = 0
-        self._hysteresis_required_enter_reacq = 3  # Enter TARGET_REACQUIRE: 3 consecutive low-conf frames
-        self._hysteresis_required_leave_reacq = 2  # Leave TARGET_REACQUIRE: 2 consecutive high-conf frames
-        self._hysteresis_required_enter_lost = 5   # Enter LOST: 5 consecutive low frames
+        self._hysteresis_required_enter_reacq = int(
+            decision_cfg.get("hysteresis_enter_reacq", 3))
+        self._hysteresis_required_leave_reacq = int(
+            decision_cfg.get("hysteresis_leave_reacq", 2))
+        self._hysteresis_required_enter_lost = int(
+            decision_cfg.get("hysteresis_enter_lost", 5))
         self._pending_event = None
 
     # --- Public API ---

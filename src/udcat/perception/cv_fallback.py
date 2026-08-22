@@ -8,10 +8,11 @@ import cv2
 import numpy as np
 
 
-# Default HSV ranges for red (two wraps around 0/180 in OpenCV)
-_RED_LOWER_1 = np.array([0, 102, 77])    # H=0, S=0.4*255, V=0.3*255
+# Default HSV ranges for red (two wraps around 0/180 in OpenCV);
+# S/V calibrated from ball_dataset (2026-08-22, multi-light low-saturation ball).
+_RED_LOWER_1 = np.array([0, 40, 40])     # H=0, S=40, V=40
 _RED_UPPER_1 = np.array([10, 255, 255])  # H=10
-_RED_LOWER_2 = np.array([170, 102, 77])  # H=170, S=0.4*255, V=0.3*255
+_RED_LOWER_2 = np.array([170, 40, 40])   # H=170
 _RED_UPPER_2 = np.array([180, 255, 255]) # H=180
 _MIN_BLOB_AREA = 50
 

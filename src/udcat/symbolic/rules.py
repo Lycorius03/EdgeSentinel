@@ -14,7 +14,7 @@ class RuleEngine:
             config = {}
         cfg = config.get("symbolic", config)
 
-        self._J_max = float(cfg.get("J_max", 48))
+        self._J_max = float(cfg.get("J_max", 60))
         self._W_max = float(cfg.get("W_max", 5))
         self._eps_reacq = float(cfg.get("eps_reacq", 20))
         self._r6_n = int(cfg.get("r6_n", 3))

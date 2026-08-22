@@ -44,9 +44,9 @@ class TestRuleEngine:
         self.engine = RuleEngine()
 
     def test_R1_normal(self):
-        # delta_cx = 5, J_max = 48 → rho = 43
+        # delta_cx = 5, J_max = 60 → rho = 55
         rho, hard = self.engine.evaluate_R1(5.0)
-        assert rho == 43.0
+        assert rho == 55.0
         assert not hard
 
     def test_R1_teleport_hard_violation(self):
@@ -56,9 +56,9 @@ class TestRuleEngine:
         assert rho < 0
 
     def test_R1_no_movement(self):
-        # delta_cx = 0 → rho = 48
+        # delta_cx = 0 → rho = 60
         rho, hard = self.engine.evaluate_R1(0.0)
-        assert rho == 48.0
+        assert rho == 60.0
         assert not hard
 
     def test_R3_within_window(self):
@@ -85,8 +85,8 @@ class TestRuleEngine:
         history = [SymbolTuple(PositionBin.C, AreaBin.MED, DeltaBin.STABLE, DeltaBin.STABLE,
                                DetectState.DET, 0)]
         result = self.engine.evaluate(history, 100.0, 95.0, 0)
-        # delta_cx = 5 → rho_R1 = 48-5 = 43
-        assert result.rho_R1 == 43.0
+        # delta_cx = 5 → rho_R1 = 60-5 = 55
+        assert result.rho_R1 == 55.0
         # frames_since_lost = 0 → rho_R3 = 5-0 = 5
         assert result.rho_R3 == 5.0
         # Not a reacquisition frame → trivially satisfied = eps_reacq

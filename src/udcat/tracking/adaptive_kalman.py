@@ -37,8 +37,8 @@ class AdaptiveKalmanFilter:
     Typical usage::
 
         config = {
-            "R_base_diag": 25.0,
-            "k_R": 1.5,
+            "R_base_diag": 32.0,
+            "k_R": 2.0,
         }
         akf = AdaptiveKalmanFilter(config)
         akf.initialize(center_x, center_y)

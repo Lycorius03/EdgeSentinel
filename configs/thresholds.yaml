@@ -21,12 +21,12 @@ tracking:
   adaptive_noise: true
   k_R: 2.0
   R_base: 32.0
-  Q_diag:
+  Q_diag:        # 死键：state_model.py 硬编码（此处仅镜像，改 config 不生效）
   - 0.1
   - 0.1
   - 0.5
   - 0.5
-  P_initial_diag:
+  P_initial_diag:  # 死键：state_model.py 硬编码（同上）
   - 100.0
   - 100.0
   - 10.0
@@ -53,7 +53,7 @@ symbolic:
   W_max: 5
   eps_reacq: 20
   W_obs: 5
-  W_confirm: 3
+  W_confirm: 3    # 死键：无实现（仅 config 占位）
   r6_n: 3
   eps_size: 50
   eps_color: 0.2
@@ -75,8 +75,8 @@ symbolic:
   delta_p_drift: 15
   delta_p_jump: 40
   delta_a_stable: 0.1
-  delta_a_grow: 0.3
-  delta_a_shrink: 0.3
+  delta_a_grow: 0.3    # 死键：仅 stable/burst 使用
+  delta_a_shrink: 0.3  # 死键：仅 stable/burst 使用
   delta_a_burst: 0.4
 decision:
   conf_threshold_low: 0.2

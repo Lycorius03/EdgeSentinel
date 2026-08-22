@@ -28,7 +28,7 @@ class TargetSwitchDetector:
         W_obs: Number of frames in the observation window (default 3).
     """
 
-    def __init__(self, W_obs: int = 3, max_extension: int = 2):
+    def __init__(self, W_obs: int = 5, max_extension: int = 2):
         """Initialize the target switch detector.
 
         Args:
