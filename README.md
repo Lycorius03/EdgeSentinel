@@ -354,10 +354,10 @@ PYTHONPATH=src python -m experiments.realdata --data-dir data/ball_video \
 
 | 目录 | 职责 |
 |---|---|
-| `tools/device/` | 设备操作（`openmv_repl.py` / `openmv_mcp.py`） |
+| `tools/device/` | 设备操作（`openmv_repl.py`） |
 | `tools/capture/` | 数据采集（VCP 直传 `openmv_capture.py`） |
-| `tools/parsing/` | 解析（`sd_parser.py` / `read_sd_frames.py`） |
-| `tools/deployment/` | 部署（`deploy_modules.py` / `deploy_firmware.py` / `build_bundle.py`） |
+| `tools/parsing/` | 解析（`sd_parser.py`） |
+| `tools/deployment/` | 部署（`deploy_modules.py` / `deploy_firmware.py`） |
 | `tools/validation/` | 跨平台冒烟测试 |
 | `experiments/` | `runner.py` / `realdata.py` / `storage.py` / `analyze_grid.py` / `plot_paper.py` + `plot_style.py` |
 | `configs/` | `thresholds.yaml`（唯一权威参数源） |

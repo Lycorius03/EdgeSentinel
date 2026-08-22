@@ -354,10 +354,10 @@ PYTHONPATH=src python -m experiments.realdata --data-dir data/ball_video \
 
 | Directory | Responsibility |
 |---|---|
-| `tools/device/` | device ops (`openmv_repl.py` / `openmv_mcp.py`) |
+| `tools/device/` | device ops (`openmv_repl.py`) |
 | `tools/capture/` | data capture (VCP direct `openmv_capture.py`) |
-| `tools/parsing/` | parsing (`sd_parser.py` / `read_sd_frames.py`) |
-| `tools/deployment/` | deployment (`deploy_modules.py` / `deploy_firmware.py` / `build_bundle.py`) |
+| `tools/parsing/` | parsing (`sd_parser.py`) |
+| `tools/deployment/` | deployment (`deploy_modules.py` / `deploy_firmware.py`) |
 | `tools/validation/` | cross-platform smoke test |
 | `experiments/` | `runner.py` / `realdata.py` / `storage.py` / `analyze_grid.py` / `plot_paper.py` + `plot_style.py` |
 | `configs/` | `thresholds.yaml` (single source of truth) |

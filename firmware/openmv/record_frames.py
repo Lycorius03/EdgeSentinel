@@ -4,7 +4,7 @@
 # 创建日期: 2026-08-20
 # 最后修改: 2026-08-20
 # 用法: OpenMV REPL 运行（tools/openmv_repl.py run_modules camera record_frames.py）
-#       拍完帧在 /sdcard/record/run_<RUN_ID>/frame_XXXXX.jpg；PC 用 tools/read_sd_frames.py 读取。
+#       拍完帧在 /sdcard/record/run_<RUN_ID>/frame_XXXXX.jpg；PC 端取出 SD 卡读取。
 # 配置: RES/QUALITY/DURATION_SEC/FPS_TARGET/RUN_ID 见下（拍摄前按需调整）。
 import os
 import time
