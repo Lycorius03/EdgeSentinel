@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 from pathlib import Path
 
 import numpy as np
@@ -46,13 +47,20 @@ FAMILY_COLOR.update({"b2_association": PAL["blue"], "b3_identity": PAL["sky"],
 # ---------------------------------------------------------------- data helpers
 
 def _stat(rows, metric):
+    """Mean, standard error of the mean and n for a run list.
+
+    Error bars throughout the figures are ±SEM (std / sqrt(n)); the raw
+    standard deviation across runs is far larger than the mean in several
+    ablation cells (mixed scenarios/seeds), which renders as a long clutter
+    line. SEM is the honest uncertainty of the mean estimate.
+    """
     vals = [float(r[metric]) for r in rows]
     n = len(vals)
     if n == 0:
-        return 0.0, 0.0
+        return 0.0, 0.0, 0
     mean = sum(vals) / n
     std = (sum((v - mean) ** 2 for v in vals) / max(n - 1, 1)) ** 0.5
-    return mean, std
+    return mean, std / math.sqrt(n), n
 
 
 def ablation_b20(rows, budget=20.0) -> dict:
@@ -130,7 +138,7 @@ def fig_method():
     arrow(3.7, 6.0, 6.3, 6.0)      # State -> Uncertainty (top edge)
     arrow(7.6, 5.3, 7.6, 3.1)      # Uncertainty -> Action (right edge)
     arrow(6.3, 2.4, 3.7, 2.4)      # Action -> Observation (bottom edge)
-    arrow(2.4, 1.7, 2.4, 5.3)      # Observation -> State (left edge)
+    arrow(2.4, 3.1, 2.4, 5.3)      # Observation -> State (left gap, box top edge to State)
 
     # UART output (centred, clear of the left arrow at x=2.4).
     ax.text(5.0, 1.25, r"output:  $y_t=(c_x^{\mathrm{off}},\,\det,\,A)$",
@@ -229,7 +237,8 @@ def fig_budget(grid):
     fig, axes = plt.subplots(2, 2, figsize=(WIDE, 5.0), sharex=True)
     for (key, ylabel, color, ylim), ax in zip(panels, axes.flat):
         mean = [s[key][f"{b:.1f}"]["mean"] for b in budgets]
-        std = [s[key][f"{b:.1f}"]["std"] for b in budgets]
+        std = [s[key][f"{b:.1f}"]["std"] / (s[key][f"{b:.1f}"]["n"] ** 0.5)
+               for b in budgets]
         ax.axvspan(4.2, 5.8, color=PAL["light"], zorder=0)
         ax.errorbar(budgets, mean, yerr=std, marker="o", ms=3.5, color=color,
                     lw=1.3, capsize=2.2, elinewidth=0.6, zorder=3)
@@ -281,7 +290,7 @@ def fig_perception(perc):
                "p5_multi_light": "P5 Light", "p6_static_ref": "P6 Ref"}[s["scenario"]]
               for s in scen]
     cands = [s["mean_candidates"] for s in scen]
-    cand_s = [s["std_candidates"] for s in scen]
+    cand_s = [s["std_candidates"] / (max(s["images"], 1) ** 0.5) for s in scen]
     empty = [s["empty_rate"] * 100.0 for s in scen]
 
     fig, axes = plt.subplots(1, 2, figsize=(WIDE, 2.9))

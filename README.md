@@ -194,7 +194,7 @@ MCU 端运行配置（`firmware/openmv/main.py` 顶部）：`RUN_MODE`（heartbe
 
 ## 9. 实验与结果
 
-全部图集见 [figures/](figures/)（PDF 矢量 + PNG 300dpi），渲染脚本为 `experiments/plot_paper.py`，数据契约见 `experiments/storage.py`。以下关键数字均可在 `python -m experiments.plot_paper` 的 stdout 审计输出中复核。
+全部图集见 [figures/](figures/)（PDF 矢量 + PNG 300dpi），渲染脚本为 `experiments/plot_paper.py`，数据契约见 `experiments/storage.py`。图中误差棒均为 **±SEM**（跨运行标准误，std/√n），反映均值估计精度而非跨配置散布。以下关键数字均可在 `python -m experiments.plot_paper` 的 stdout 审计输出中复核。
 
 ### 9.1 消融（B=20ms 设计预算，每阶段 60 次运行）
 

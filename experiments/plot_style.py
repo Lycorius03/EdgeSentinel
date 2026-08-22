@@ -104,12 +104,13 @@ def panel(ax, letter: str) -> None:
 
 def bars(ax, labels, means, stds, colors, ylabel, xlabel=None, ylim=None,
          xrotation=0):
-    """Thin categorical bars with color-matched error caps and a fixed x-range.
+    """Thin categorical bars with colour-matched +-SEM caps and a fixed x-range.
 
     The error bars reuse the bar colour so their lower segment (which runs
     through the bar fill) is invisible; only the upper segment shows, which
-    reads as clean and centred. The x-range is fixed so bars sit at identical
-    horizontal positions across every panel.
+    reads as clean and centred. SEM (std/sqrt(n)) is passed in so the whiskers
+    stay compact instead of the huge run-to-run std. The x-range is fixed so
+    bars sit at identical horizontal positions across every panel.
     """
     x = list(range(len(labels)))
     if isinstance(colors, str):
