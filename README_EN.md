@@ -38,7 +38,7 @@ Real-time continuous visual target tracking on a resource-constrained MCU (OpenM
 
 This project proposes **UDCAT (Uncertainty-Driven Compute-Adaptive Tracking)**, which models target tracking as a closed-loop controller `State → Uncertainty → Compute → Observation → State`: uncertainty is the signal, compute is the budget, and each frame selects the visual action with the highest uncertainty reduction per unit cost, falling back to low compute once information is recovered. UDCAT is built from three mechanisms:
 
-1. **Uncertainty-driven compute-adaptive action selection** — selecting the visual processing level (local window / expanded multi-candidate / enhanced features / global reacquisition) by the benefit/cost criterion `a* = argmax E[ΔU]/C(a)` under the budget `B_t`;
+1. **Uncertainty-driven compute-adaptive action selection** — selecting the visual processing level (local window / expanded multi-candidate / enhanced features / global reacquisition) by the benefit/cost criterion $a^* = \mathrm{argmax}_{a}\, \mathrm{E}[\Delta U]/C(a)$ under the budget $B_t$;
 2. **Uncertainty-aware multi-candidate association with identity verification** — fusing motion prediction, NIS, color, scale and shape evidence into state estimation, with observation-source weights adapted to the current state;
 3. **Prediction-uncertainty-driven progressive reacquisition** — progressively expanding the search region by covariance, motion and lost-observation time, recovering from short-term degradation before global reacquisition.
 
@@ -82,11 +82,11 @@ Continuous visual target tracking is a core perception capability for robotics a
 
 | Symbol | Meaning |
 |---|---|
-| `s_t = (cx, cy, vx, vy, area, signature)` | target state (position/velocity/area/identity signature) |
-| `U_t ∈ [0,1]` | target uncertainty |
-| `a_t ∈ {local, expanded, enhanced, global}` | visual compute action |
-| `C(a)` / `B_t` | action cost / per-frame budget |
-| `z_t` | candidate observations generated in the predicted ROI |
+| $s_t = (c_x, c_y, v_x, v_y, \mathrm{area}, \mathrm{signature})$ | target state (position/velocity/area/identity signature) |
+| $U_t \in [0,1]$ | target uncertainty |
+| $a_t \in \{\text{local, expanded, enhanced, global}\}$ | visual compute action |
+| $C(a)$ / $B_t$ | action cost / per-frame budget |
+| $z_t$ | candidate observations generated in the predicted ROI |
 | `NIS` | normalized innovation squared (Mahalanobis²) |
 
 ---
@@ -97,16 +97,16 @@ Continuous visual target tracking is a core perception capability for robotics a
 
 UDCAT defines the single-frame pipeline as a five-stage closed loop (Fig. 1):
 
-**Fig. 1: the UDCAT loop.** `State → Uncertainty → Compute → Observation → State`, with the action objective `a* = argmax E[ΔU]/C(a)`, the constraint `C(a) ≤ B_t`, and the output `y_t = (cx_off, det, A)`.
+**Fig. 1: the UDCAT loop.** `State → Uncertainty → Compute → Observation → State`, with the action objective $a^* = \mathrm{argmax}_{a}\, \mathrm{E}[\Delta U]/C(a)$, the constraint $C(a) \leq B_t$, and the output $y_t = (c_x^{\mathrm{off}}, \det, A)$.
 
 [![Fig. 1 — UDCAT loop](figures/udcat_fig1_method.png)](figures/udcat_fig1_method.pdf)
 
 | Stage | Definition |
 |---|---|
-| **State** | target state `s_t`, maintained by an adaptive Kalman filter |
-| **Uncertainty** | target uncertainty `U_t ∈ [0,1]` from position covariance, motion abruptness, observation confidence and consecutive no-observation extent |
-| **Compute** | visual action `a_t`, selected by benefit per unit cost within the budget |
-| **Observation** | candidates `z_t` generated in the predicted ROI and associated back into the state |
+| **State** | target state $s_t$, maintained by an adaptive Kalman filter |
+| **Uncertainty** | target uncertainty $U_t \in [0,1]$ from position covariance, motion abruptness, observation confidence and consecutive no-observation extent |
+| **Compute** | visual action $a_t$, selected by benefit per unit cost within the budget |
+| **Observation** | candidates $z_t$ generated in the predicted ROI and associated back into the state |
 
 ### 3.2 State estimation and uncertainty
 
@@ -118,7 +118,7 @@ Target uncertainty is a weighted combination of four heterogeneous signals:
 
 $$U_t = w_p\,U_t^{\text{pos}} + w_m\,U_t^{\text{motion}} + w_o\,U_t^{\text{obs}} + w_l\,U_t^{\text{lost}}$$
 
-where `U_t^pos` comes from position covariance, `U_t^motion` from motion abruptness (NIS), `U_t^obs` from observation confidence, and `U_t^lost` from consecutive lost frames.
+where $U_t^{\mathrm{pos}}$ comes from position covariance, $U_t^{\mathrm{motion}}$ from motion abruptness (NIS), $U_t^{\mathrm{obs}}$ from observation confidence, and $U_t^{\mathrm{lost}}$ from consecutive lost frames.
 
 ### 3.3 Compute-adaptive action selection (contribution 1)
 
@@ -139,11 +139,11 @@ The selection is coupled to the visual search scope via the `ACTION_MAX_RADIUS` 
 
 ### 3.4 Multi-candidate association with identity verification (contribution 2)
 
-Candidates generated in the predicted ROI are first gated by the Mahalanobis gate (NIS ≤ `τ_g`), then aggregated by a composite association probability over heterogeneous evidence:
+Candidates generated in the predicted ROI are first gated by the Mahalanobis gate (NIS ≤ $\tau_g$), then aggregated by a composite association probability over heterogeneous evidence:
 
 $$P_{\text{assoc}}(j) = \sum_{k} w_k(U_t,\; \text{motion},\; \text{occlusion})\,e_k^{(j)}$$
 
-where `e_k ∈ {position, motion, scale, appearance}` are per-evidence association likelihoods and the weights `w_k` adapt to the current uncertainty, motion state and occlusion level (e.g., appearance weight rises during occlusion).
+where $e_k$ are per-evidence association likelihoods (position / motion / scale / appearance) and the weights $w_k$ adapt to the current uncertainty, motion state and occlusion level (e.g., appearance weight rises during occlusion).
 
 For reacquisition and target-switch cases, an **identity verification** step rejects candidates whose color/shape signature deviates from the tracked reference, preventing distractors or look-alike targets from hijacking the track.
 
@@ -263,7 +263,7 @@ The firmware (`firmware/openmv/`) is a MicroPython port with no numpy, semantica
 
 [![Fig. 6 — NIS calibration](figures/udcat_fig6_nis_calibration.png)](figures/udcat_fig6_nis_calibration.pdf)
 
-**Findings.** Under pushed-ball dynamics the constant-velocity model has NIS p95≈15, so the gate is relaxed from the theoretical `χ²₀.₉₅(2)=5.991` to 15 and `R_base` is calibrated from 8 to 32. Honest note: a pushed ball is a non-stationary process, so the χ² consistency rate plateaus around 0.73 — the 0.9 target is unattainable.
+**Findings.** Under pushed-ball dynamics the constant-velocity model has NIS p95≈15, so the gate is relaxed from the theoretical $\chi^2_{0.95}(2)=5.991$ to 15 and `R_base` is calibrated from 8 to 32. Honest note: a pushed ball is a non-stationary process, so the χ² consistency rate plateaus around 0.73 — the 0.9 target is unattainable.
 
 **Motion model comparison.** The second-order `MiniKF_CA` (after fixing F·P·F^T and covariance unpacking): gate-pass rate 0.767 vs 0.757 for CV, median |estimate−measurement| **2.02 vs 8.65px** — CA is no worse and better on the headline metrics; the PC-side grid keeps CV as default, with CA available for smoother (real-car) motion.
 
