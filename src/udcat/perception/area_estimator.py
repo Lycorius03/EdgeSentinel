@@ -40,6 +40,11 @@ class AreaEstimator:
         self.roi_size: int = cv_cfg.get("roi_size", _DEFAULT_ROI_SIZE)
         self.open_kernel: int = cv_cfg.get("morph_open_kernel", _DEFAULT_OPEN_KERNEL)
         self.close_kernel: int = cv_cfg.get("morph_close_kernel", _DEFAULT_CLOSE_KERNEL)
+        # 边缘兜底魔法数收编（2026-08-22）：config 可覆盖，默认保持原工程值
+        self.fallback_ratio_threshold: float = cv_cfg.get("fallback_ratio_threshold",
+                                                          _FALLBACK_RATIO_THRESHOLD)
+        self.canny_low: int = cv_cfg.get("canny_low", _CANNY_LOW)
+        self.canny_high: int = cv_cfg.get("canny_high", _CANNY_HIGH)
 
         # Build HSV ranges from config if provided, else use defaults
         hsv_ranges = self._build_hsv_ranges(cv_cfg)
@@ -93,11 +98,11 @@ class AreaEstimator:
         mask_ratio = float(np.count_nonzero(mask)) / max(mask.size, 1)
         degraded, fallback_used = False, False
 
-        if mask_ratio >= _FALLBACK_RATIO_THRESHOLD:
+        if mask_ratio >= self.fallback_ratio_threshold:
             mask = self.morphology.clean(mask, self.open_kernel, self.close_kernel)
         else:
             gray = cv2.cvtColor(roi, cv2.COLOR_BGR2GRAY)
-            edges = cv2.Canny(gray, _CANNY_LOW, _CANNY_HIGH)
+            edges = cv2.Canny(gray, self.canny_low, self.canny_high)
             kernel = self.morphology.get_kernel(3)
             mask = cv2.dilate(edges, kernel, iterations=1)
             degraded, fallback_used = True, True
@@ -133,7 +138,7 @@ class AreaEstimator:
         fallback_used = False
 
         # Step 2: Check if color segmentation succeeded
-        if mask_ratio >= _FALLBACK_RATIO_THRESHOLD:
+        if mask_ratio >= self.fallback_ratio_threshold:
             # Primary path: morphological cleanup
             mask = self.morphology.clean(mask, self.open_kernel, self.close_kernel)
         else:
@@ -189,7 +194,7 @@ class AreaEstimator:
 
         # Convert to grayscale and run Canny
         gray = cv2.cvtColor(roi, cv2.COLOR_BGR2GRAY)
-        edges = cv2.Canny(gray, _CANNY_LOW, _CANNY_HIGH)
+        edges = cv2.Canny(gray, self.canny_low, self.canny_high)
 
         # Dilate edges to bridge small gaps
         kernel = self.morphology.get_kernel(3)

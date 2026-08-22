@@ -17,6 +17,9 @@ cv_supplement:
   hsv_v_min: 40
   morph_open_kernel: 3
   morph_close_kernel: 5
+  fallback_ratio_threshold: 0.05   # 边缘兜底触发阈值（2026-08-22 收编）
+  canny_low: 50                    # Canny 边缘低阈值（收编）
+  canny_high: 150                  # Canny 边缘高阈值（收编）
 tracking:
   adaptive_noise: true
   k_R: 2.0
