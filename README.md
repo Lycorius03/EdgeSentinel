@@ -37,7 +37,7 @@
 
 本项目提出 **UDCAT（Uncertainty-Driven Compute-Adaptive Tracking）**，将目标跟踪建模为 `状态 → 不确定性 → 计算 → 观测 → 状态` 的闭环控制器：以不确定性为信号、算力为预算，每帧选择「单位算力收益最大」的视觉计算动作，并在信息恢复后回落至低计算强度。UDCAT 由三大机制构成：
 
-1. **不确定性驱动的计算自适应动作选择**——以收益/成本准则 $a^* = \mathrm{argmax}_{a}\, \mathrm{E}[\Delta U]/C(a)$ 在预算 $B_t$ 内动态选择视觉处理等级（局部小窗 / 扩展多候选 / 增强特征 / 全局重捕获）；
+1. **不确定性驱动的计算自适应动作选择**——以收益/成本准则 $a^* = \text{argmax}_{a}\, \text{E}[\Delta U]/C(a)$ 在预算 $B_t$ 内动态选择视觉处理等级（局部小窗 / 扩展多候选 / 增强特征 / 全局重捕获）；
 2. **不确定性感知的多候选关联与身份验证**——将运动预测、NIS、颜色、尺度、形状等异质证据统一到状态估计，依当前状态动态调整观测源权重；
 3. **预测不确定性驱动的渐进式重捕获**——按协方差、运动与失观测时间逐步扩大搜索区域，使系统从短时退化自主恢复到全局重捕获。
 
@@ -83,7 +83,7 @@
 
 | 符号 | 含义 |
 |---|---|
-| $s_t = (c_x, c_y, v_x, v_y, \mathrm{area}, \mathrm{signature})$ | 目标状态（位置/速度/面积/身份签名） |
+| $s_t = (c_x, c_y, v_x, v_y, \text{area}, \text{signature})$ | 目标状态（位置/速度/面积/身份签名） |
 | $U_t \in [0,1]$ | 目标不确定性 |
 | $a_t \in \{\text{local, expanded, enhanced, global}\}$ | 视觉计算动作 |
 | $C(a)$ / $B_t$ | 动作计算成本 / 帧预算 |
@@ -98,7 +98,7 @@
 
 UDCAT 将单帧跟踪定义为五元组闭环（Fig. 1）：
 
-**图 1：UDCAT 闭环。** `状态 → 不确定性 → 计算 → 观测 → 状态`，动作用例 $a^* = \mathrm{argmax}_{a}\, \mathrm{E}[\Delta U]/C(a)$，约束 $C(a) \leq B_t$，输出 $y_t = (c_x^{\mathrm{off}}, \det, A)$。
+**图 1：UDCAT 闭环。** `状态 → 不确定性 → 计算 → 观测 → 状态`，动作用例 $a^* = \text{argmax}_{a}\, \text{E}[\Delta U]/C(a)$，约束 $C(a) \leq B_t$，输出 $y_t = (c_x^{\text{off}}, \det, A)$。
 
 [![Fig. 1 — UDCAT 闭环](figures/udcat_fig1_method.png)](figures/udcat_fig1_method.pdf)
 
@@ -119,13 +119,13 @@ $$R_t = R_{\text{base}}\,(1 + k_R\,U_t)$$
 
 $$U_t = w_p\,U_t^{\text{pos}} + w_m\,U_t^{\text{motion}} + w_o\,U_t^{\text{obs}} + w_l\,U_t^{\text{lost}}$$
 
-其中 $U_t^{\mathrm{pos}}$ 来自位置协方差、$U_t^{\mathrm{motion}}$ 来自运动突变（NIS）、$U_t^{\mathrm{obs}}$ 来自观测置信度、$U_t^{\mathrm{lost}}$ 来自连续失观测帧数。
+其中 $U_t^{\text{pos}}$ 来自位置协方差、$U_t^{\text{motion}}$ 来自运动突变（NIS）、$U_t^{\text{obs}}$ 来自观测置信度、$U_t^{\text{lost}}$ 来自连续失观测帧数。
 
 ### 3.3 计算自适应动作选择（贡献 1）
 
 视觉动作分为四个等级，各具搜索半径与成本（表 1）。系统每帧在预算 $B_t$ 内选择「单位成本不确定性下降最大」的动作：
 
-$$a_t^* = \mathrm{argmax}_{a}\, \frac{\mathrm{E}[\Delta U(a \mid U_t)]}{C(a)} \quad \text{s.t.}\quad C(a) \leq B_t$$
+$$a_t^* = \text{argmax}_{a}\, \frac{\text{E}[\Delta U(a \mid U_t)]}{C(a)} \quad \text{s.t.}\quad C(a) \leq B_t$$
 
 **表 1：计算动作等级。**
 
@@ -152,7 +152,7 @@ $$P_{\text{assoc}}(j) = \sum_{k} w_k(U_t,\; \text{motion},\; \text{occlusion})\,
 
 目标失观测后，系统不立即判定丢失，而是进入渐进式重捕获状态机（`track → degraded → reacquire → lost`）。搜索半径随协方差、速度与失观测时间增长：
 
-$$r_t = k\,\sqrt{\mathrm{tr}(P_t)} + \lambda_v\,\|v_t\| + \lambda_l\,N_{\text{lost}}$$
+$$r_t = k\,\sqrt{\text{tr}(P_t)} + \lambda_v\,\|v_t\| + \lambda_l\,N_{\text{lost}}$$
 
 重捕获候选须通过身份 + 运动一致性双重验证才回注轨迹，避免误恢复。当失观测超过窗口 `W_max` 时进入全局重捕获（`global` 动作），仍失败则判为 LOST 等待重新初始化。
 

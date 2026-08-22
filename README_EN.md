@@ -37,7 +37,7 @@ Real-time continuous visual target tracking on a resource-constrained MCU (OpenM
 
 This project proposes **UDCAT (Uncertainty-Driven Compute-Adaptive Tracking)**, which models target tracking as a closed-loop controller `State → Uncertainty → Compute → Observation → State`: uncertainty is the signal, compute is the budget, and each frame selects the visual action with the highest uncertainty reduction per unit cost, falling back to low compute once information is recovered. UDCAT is built from three mechanisms:
 
-1. **Uncertainty-driven compute-adaptive action selection** — selecting the visual processing level (local window / expanded multi-candidate / enhanced features / global reacquisition) by the benefit/cost criterion $a^* = \mathrm{argmax}_{a}\, \mathrm{E}[\Delta U]/C(a)$ under the budget $B_t$;
+1. **Uncertainty-driven compute-adaptive action selection** — selecting the visual processing level (local window / expanded multi-candidate / enhanced features / global reacquisition) by the benefit/cost criterion $a^* = \text{argmax}_{a}\, \text{E}[\Delta U]/C(a)$ under the budget $B_t$;
 2. **Uncertainty-aware multi-candidate association with identity verification** — fusing motion prediction, NIS, color, scale and shape evidence into state estimation, with observation-source weights adapted to the current state;
 3. **Prediction-uncertainty-driven progressive reacquisition** — progressively expanding the search region by covariance, motion and lost-observation time, recovering from short-term degradation before global reacquisition.
 
@@ -83,7 +83,7 @@ Continuous visual target tracking is a core perception capability for robotics a
 
 | Symbol | Meaning |
 |---|---|
-| $s_t = (c_x, c_y, v_x, v_y, \mathrm{area}, \mathrm{signature})$ | target state (position/velocity/area/identity signature) |
+| $s_t = (c_x, c_y, v_x, v_y, \text{area}, \text{signature})$ | target state (position/velocity/area/identity signature) |
 | $U_t \in [0,1]$ | target uncertainty |
 | $a_t \in \{\text{local, expanded, enhanced, global}\}$ | visual compute action |
 | $C(a)$ / $B_t$ | action cost / per-frame budget |
@@ -98,7 +98,7 @@ Continuous visual target tracking is a core perception capability for robotics a
 
 UDCAT defines the single-frame pipeline as a five-stage closed loop (Fig. 1):
 
-**Fig. 1: the UDCAT loop.** `State → Uncertainty → Compute → Observation → State`, with the action objective $a^* = \mathrm{argmax}_{a}\, \mathrm{E}[\Delta U]/C(a)$, the constraint $C(a) \leq B_t$, and the output $y_t = (c_x^{\mathrm{off}}, \det, A)$.
+**Fig. 1: the UDCAT loop.** `State → Uncertainty → Compute → Observation → State`, with the action objective $a^* = \text{argmax}_{a}\, \text{E}[\Delta U]/C(a)$, the constraint $C(a) \leq B_t$, and the output $y_t = (c_x^{\text{off}}, \det, A)$.
 
 [![Fig. 1 — UDCAT loop](figures/udcat_fig1_method.png)](figures/udcat_fig1_method.pdf)
 
@@ -119,13 +119,13 @@ Target uncertainty is a weighted combination of four heterogeneous signals:
 
 $$U_t = w_p\,U_t^{\text{pos}} + w_m\,U_t^{\text{motion}} + w_o\,U_t^{\text{obs}} + w_l\,U_t^{\text{lost}}$$
 
-where $U_t^{\mathrm{pos}}$ comes from position covariance, $U_t^{\mathrm{motion}}$ from motion abruptness (NIS), $U_t^{\mathrm{obs}}$ from observation confidence, and $U_t^{\mathrm{lost}}$ from consecutive lost frames.
+where $U_t^{\text{pos}}$ comes from position covariance, $U_t^{\text{motion}}$ from motion abruptness (NIS), $U_t^{\text{obs}}$ from observation confidence, and $U_t^{\text{lost}}$ from consecutive lost frames.
 
 ### 3.3 Compute-adaptive action selection (contribution 1)
 
 Four visual actions with distinct search radii and costs (Table 1). Each frame selects the action with the highest uncertainty reduction per unit cost within the budget:
 
-$$a_t^* = \mathrm{argmax}_{a}\, \frac{\mathrm{E}[\Delta U(a \mid U_t)]}{C(a)} \quad \text{s.t.}\quad C(a) \leq B_t$$
+$$a_t^* = \text{argmax}_{a}\, \frac{\text{E}[\Delta U(a \mid U_t)]}{C(a)} \quad \text{s.t.}\quad C(a) \leq B_t$$
 
 **Table 1: compute actions.**
 
@@ -152,7 +152,7 @@ For reacquisition and target-switch cases, an **identity verification** step rej
 
 After the target is lost, the system does not declare loss immediately but enters a progressive reacquisition state machine (`track → degraded → reacquire → lost`). The search radius grows with covariance, velocity and lost-observation time:
 
-$$r_t = k\,\sqrt{\mathrm{tr}(P_t)} + \lambda_v\,\|v_t\| + \lambda_l\,N_{\text{lost}}$$
+$$r_t = k\,\sqrt{\text{tr}(P_t)} + \lambda_v\,\|v_t\| + \lambda_l\,N_{\text{lost}}$$
 
 A reacquired candidate must pass both identity and motion consistency checks before rejoining the track, preventing spurious recovery. If the lost window exceeds `W_max`, the system escalates to global reacquisition (`global` action); further failure declares LOST and waits for re-initialization.
 
