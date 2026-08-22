@@ -29,13 +29,20 @@ from experiments.runner import _config_hash, _git_revision, _selector, summarize
 from experiments.storage import ExperimentBatch, write_run_artifacts
 
 PRESETS = {
-    "b0_blob": {"association": False, "reacquisition": False, "adaptive_compute": False},
-    "b1_blob_kalman": {"association": False, "reacquisition": False, "adaptive_compute": False},
-    "b2_association": {"association": True, "reacquisition": False, "adaptive_compute": False},
-    "b3_identity": {"association": True, "reacquisition": False, "adaptive_compute": False},
-    "b4_adaptive_roi": {"association": True, "reacquisition": True, "adaptive_compute": False},
-    "b5_progressive_reacquisition": {"association": True, "reacquisition": True, "adaptive_compute": False},
-    "full_udcat": {"association": True, "reacquisition": True, "adaptive_compute": True},
+    "b0_blob": {"association": False, "reacquisition": False, "verify_identity": False,
+                "progressive_growth": False, "adaptive_compute": False},
+    "b1_blob_kalman": {"association": False, "reacquisition": False, "verify_identity": False,
+                       "progressive_growth": False, "adaptive_compute": False},
+    "b2_association": {"association": True, "reacquisition": False, "verify_identity": False,
+                       "progressive_growth": False, "adaptive_compute": False},
+    "b3_identity": {"association": True, "reacquisition": False, "verify_identity": True,
+                    "progressive_growth": False, "adaptive_compute": False},
+    "b4_adaptive_roi": {"association": True, "reacquisition": True, "verify_identity": True,
+                        "progressive_growth": False, "adaptive_compute": False},
+    "b5_progressive_reacquisition": {"association": True, "reacquisition": True, "verify_identity": True,
+                                     "progressive_growth": True, "adaptive_compute": False},
+    "full_udcat": {"association": True, "reacquisition": True, "verify_identity": True,
+                   "progressive_growth": True, "adaptive_compute": True},
 }
 
 # Scenarios (kept aligned with experiments-udcat.md).
@@ -118,13 +125,14 @@ def _record(frame: int, truth, estimate, associated, lost_frames, nis=None, area
     action_name = action.action.value if action is not None else "replay_policy"
     action_reduction = action.expected_reduction if action is not None else 0.0
     action_value = action.value_per_ms if action is not None else 0.0
+    position_var = COV_BASE + lost_frames * COV_PER_LOST
     return {
         "frame_index": frame, "timestamp_relative_ms": frame * 33.333,
         "dataset_split": "realdata_proxy_evaluation", "ground_truth_available": True,
         "ground_truth_cx": truth[0], "ground_truth_cy": truth[1],
         "predicted_cx": cx, "predicted_cy": cy, "predicted_vx": 0.0, "predicted_vy": 0.0,
-        "position_variance": 12.0 + lost_frames * 4.0,
-        "uncertainty_position": min(1.0, (12.0 + lost_frames * 4.0) / 400.0),
+        "position_variance": position_var,
+        "uncertainty_position": min(1.0, position_var / 400.0),
         "uncertainty_motion": 0.0, "uncertainty_observation": 0.5,
         "uncertainty_lost": min(1.0, lost_frames / 15.0), "uncertainty_total": 0.5,
         "perception_backend": "replayed_classical_cv_proxy", "perception_detected": detected,
@@ -134,7 +142,7 @@ def _record(frame: int, truth, estimate, associated, lost_frames, nis=None, area
         "perception_shape_score": 0.85 if detected else 0.0,
         "perception_area_px": area, "tracking_state_cx": cx, "tracking_state_cy": cy,
         "tracking_state_vx": 0.0, "tracking_state_vy": 0.0,
-        "tracking_covariance_trace": 12.0 + lost_frames * 4.0,
+        "tracking_covariance_trace": position_var,
         "tracking_numerical_stability_ok": True, "tracking_gate_threshold": 5.991,
         "effective_gate": effective_gate, "candidate_count": candidate_count,
         "candidate_rejected_count": rejected, "association_nis": nis,
@@ -190,6 +198,8 @@ def _replay_blob(trajectory, with_kf: bool, seed: int, scenario: str) -> list[di
 
 
 BASE_LOCAL_RADIUS = 10.0   # fixed local search window for non-reacquisition presets
+COV_BASE = 12.0            # position covariance at zero lost frames
+COV_PER_LOST = 0.5         # covariance inflation per lost frame (predict degradation)
 
 
 def _replay_udcat(trajectory, preset, budget_ms: float, seed: int, scenario: str) -> list[dict]:
@@ -203,17 +213,26 @@ def _replay_udcat(trajectory, preset, budget_ms: float, seed: int, scenario: str
     rng = Random(seed)
     selector = _selector(bool(preset["adaptive_compute"]))
     associator = MultiCandidateAssociator()
-    reacquisition = ProgressiveReacquisition() if preset["reacquisition"] else ProgressiveReacquisition(
-        {"radius_gain": 0.0, "velocity_gain": 0.0, "lost_gain": 0.0, "max_radius": 1.0}
-    )
+    if not preset["reacquisition"]:
+        reacquisition = ProgressiveReacquisition(
+            {"radius_gain": 0.0, "velocity_gain": 0.0, "lost_gain": 0.0, "max_radius": 1.0})
+    elif preset.get("progressive_growth", True):
+        reacquisition = ProgressiveReacquisition()
+    else:
+        # Adaptive ROI: a covariance-scaled window with no lost-time expansion
+        # (b4), so progressive reacquisition's growth (b5) is measurable.
+        reacquisition = ProgressiveReacquisition({"velocity_gain": 0.0, "lost_gain": 0.0})
     caps = ACTION_MAX_RADIUS if preset["adaptive_compute"] else None
-    pipeline = UDCATPipeline(selector, associator, reacquisition, PipelineConfig(budget_ms, caps))
+    pipeline = UDCATPipeline(selector, associator, reacquisition,
+                             PipelineConfig(budget_ms=budget_ms, action_radius_caps=caps,
+                                            verify_identity=preset["verify_identity"]))
     records: list[dict] = []
     lost_frames = 0
     estimate = (trajectory[0]["gt_cx"], trajectory[0]["gt_cy"])
     last_vel = (0.0, 0.0)
     prev_gt = None
     prev_radius = BASE_LOCAL_RADIUS
+    signature = (0.9, 0.85)  # tracked target's identity reference (color, shape)
     for i, frame in enumerate(trajectory):
         gt = (frame["gt_cx"], frame["gt_cy"])
         area = max(1.0, frame["gt_area"])
@@ -230,8 +249,8 @@ def _replay_udcat(trajectory, preset, budget_ms: float, seed: int, scenario: str
             associator.gate_threshold = max(5.991, prev_radius)
         else:
             associator.gate_threshold = 5.991
-        track = TrackEstimate(estimate, (0.0, 0.0), np.diag([12.0 + lost_frames * 4.0] * 2),
-                              area, 0.5, lost_frames)
+        track = TrackEstimate(estimate, (0.0, 0.0), np.diag([COV_BASE + lost_frames * COV_PER_LOST] * 2),
+                              area, 0.5, lost_frames, signature=signature)
         # Candidate discovery: the target is observed only inside the search window;
         # the background distractor is observable only when the target is too.
         candidates: list[Candidate] = []
@@ -240,14 +259,21 @@ def _replay_udcat(trajectory, preset, budget_ms: float, seed: int, scenario: str
             jitter = 3.0 if scenario != "noise" else 6.0
             if dist <= max(prev_radius, BASE_LOCAL_RADIUS):
                 candidates.append(Candidate((gt[0] + rng.gauss(0.0, jitter), gt[1] + rng.gauss(0.0, jitter)),
-                                            area + rng.gauss(0.0, 20.0), 0.9, 0.85))
-            candidates.append(Candidate((estimate[0] + 45.0, estimate[1] + 35.0), area * 1.3, 0.6, 0.5))
+                                            area + rng.gauss(0.0, 20.0), 0.9, 0.85, signature=0.9))
+            candidates.append(Candidate((estimate[0] + 45.0, estimate[1] + 35.0), area * 1.3, 0.6, 0.5,
+                                        signature=0.2))
             if scenario == "noise":
                 candidates.append(Candidate((gt[0] + rng.gauss(0.0, 25.0), gt[1] + rng.gauss(0.0, 25.0)),
                                             area * rng.uniform(0.6, 1.6), rng.uniform(0.4, 0.8),
-                                            rng.uniform(0.3, 0.7)))
+                                            rng.uniform(0.3, 0.7), signature=rng.uniform(0.1, 0.5)))
                 if rng.random() < 0.1 and len(candidates) > 1:
                     candidates.pop(0)
+        elif scenario == "switch":
+            # Target occluded: a red lookalike appears at the predicted position.
+            # Without identity verification (b2) it can be locked; with it (b3)
+            # it is rejected and the track waits for the real target.
+            candidates.append(Candidate((estimate[0] + rng.gauss(0.0, 2.0), estimate[1] + rng.gauss(0.0, 2.0)),
+                                        area * 0.85, 0.82, 0.78, signature=0.15))
         decision = pipeline.step(track, candidates)
         # Effective gate actually used by associate(): the reacquisition path
         # relaxes it to max(gate_threshold, search_window.radius) when lost.
@@ -258,6 +284,10 @@ def _replay_udcat(trajectory, preset, budget_ms: float, seed: int, scenario: str
         if associated is not None:
             estimate = associated.center
             lost_frames = 0
+            # EMA the identity reference toward the confirmed candidate so the
+            # signature tracks the target rather than a stale initial value.
+            signature = (0.9 * signature[0] + 0.1 * associated.color,
+                         0.9 * signature[1] + 0.1 * associated.shape)
         else:
             lost_frames += 1
         prev_radius = decision.search_window.radius

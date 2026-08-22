@@ -79,17 +79,28 @@ def _selector(adaptive: bool) -> ComputeActionSelector:
     return ComputeActionSelector(costs, reductions)
 
 
+def _reacquisition(preset: dict[str, Any]) -> ProgressiveReacquisition:
+    """Build the reacquisition controller for one preset."""
+    if not preset["reacquisition"]:
+        return ProgressiveReacquisition(
+            {"radius_gain": 0.0, "velocity_gain": 0.0, "lost_gain": 0.0, "max_radius": 1.0})
+    if preset.get("progressive_growth", True):
+        return ProgressiveReacquisition()
+    # Adaptive ROI: a covariance-scaled window with no lost-time expansion
+    # (b4), so progressive reacquisition's growth (b5) is measurable.
+    return ProgressiveReacquisition({"velocity_gain": 0.0, "lost_gain": 0.0})
+
+
 def _pipeline(preset: dict[str, Any], budget_ms: float) -> UDCATPipeline:
     """Construct the public pipeline according to one experiment preset."""
     selector = _selector(bool(preset["adaptive_compute"]))
     associator = MultiCandidateAssociator() if preset["association"] else MultiCandidateAssociator(
         gate_threshold=1e9
     )
-    reacquisition = ProgressiveReacquisition() if preset["reacquisition"] else ProgressiveReacquisition(
-        {"radius_gain": 0.0, "velocity_gain": 0.0, "lost_gain": 0.0, "max_radius": 1.0}
-    )
     caps = ACTION_MAX_RADIUS if preset["adaptive_compute"] else None
-    return UDCATPipeline(selector, associator, reacquisition, PipelineConfig(budget_ms, caps))
+    return UDCATPipeline(selector, associator, _reacquisition(preset),
+                         PipelineConfig(budget_ms=budget_ms, action_radius_caps=caps,
+                                        verify_identity=preset.get("verify_identity", False)))
 
 
 def _frame_record(
@@ -254,11 +265,9 @@ def main() -> int:
     parser.add_argument("--scenario", default="smooth", choices=["smooth", "occlusion", "mixed"])
     parser.add_argument("--output-root", default="experiments/runs")
     args = parser.parse_args()
-    presets = {name: {"association": name not in {"b0_blob", "b1_blob_kalman"},
-                      "reacquisition": name in {"b4_adaptive_roi", "b5_progressive_reacquisition", "full_udcat"},
-                      "adaptive_compute": name == "full_udcat"} for name in [args.experiment]}
+    from experiments.realdata import PRESETS
     path = run(RunConfig(args.experiment, args.budget_ms, args.frames, args.seed, args.scenario, args.output_root),
-               presets[args.experiment])
+               PRESETS[args.experiment])
     print(f"[experiment] wrote complete run: {path}")
     return 0
 

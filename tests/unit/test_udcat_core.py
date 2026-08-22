@@ -129,3 +129,24 @@ def test_selector_falls_back_to_cheapest_when_budget_below_all_costs() -> None:
     decision = selector.select(Uncertainty(0.5, 0.5, 0.5, 0.5), budget_ms=2.0)
     assert decision.action is ComputeAction.LOCAL
     assert decision.cost_ms == 5.0
+
+
+def test_association_identity_verification_rejects_signature_mismatch() -> None:
+    """A near lookalike that wins on score is rejected once identity is verified."""
+    associator = MultiCandidateAssociator()
+    target = Candidate((10.0, 10.0), 90, 0.7, 0.7, signature=0.9)
+    twin = Candidate((10.5, 10.5), 105, 0.95, 0.9, signature=0.1)
+    plain = associator.associate((10, 10), np.eye(2), 100, [target, twin], 0.2)
+    assert plain.candidate is twin
+    verified = associator.associate((10, 10), np.eye(2), 100, [target, twin], 0.2,
+                                    identity_ref=(0.9, 0.85), verify_identity=True)
+    assert verified.candidate is target
+
+
+def test_reacquisition_stages_differ_in_growth() -> None:
+    """Adaptive ROI (covariance only) vs progressive reacquisition (lost-time bonus)."""
+    roi = ProgressiveReacquisition({"velocity_gain": 0.0, "lost_gain": 0.0})
+    progressive = ProgressiveReacquisition()
+    w_roi = roi.window((0, 0), covariance=400, speed=20, lost_frames=10)
+    w_prog = progressive.window((0, 0), covariance=400, speed=20, lost_frames=10)
+    assert w_prog.radius > w_roi.radius

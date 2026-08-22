@@ -28,6 +28,7 @@ class PipelineConfig:
 
     budget_ms: float = 20.0
     action_radius_caps: dict[str, float] | None = None
+    verify_identity: bool = False
 
 
 class UDCATPipeline:
@@ -78,6 +79,8 @@ class UDCATPipeline:
             speed=track.speed,
             occluded_frames=track.lost_frames,
             gate_threshold=gate,
+            identity_ref=track.signature,
+            verify_identity=self.config.verify_identity,
         )
         return FrameDecision(action, association, search_window)
 

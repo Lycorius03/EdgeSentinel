@@ -16,6 +16,7 @@ class TrackEstimate:
     area: float
     uncertainty: float
     lost_frames: int = 0
+    signature: Tuple[float, float] | None = None  # tracked target (color, shape) reference
 
     @property
     def speed(self) -> float:

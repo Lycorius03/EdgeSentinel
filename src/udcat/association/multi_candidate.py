@@ -15,6 +15,7 @@ class Candidate:
     area: float
     color: float
     shape: float
+    signature: float = 0.5  # target-specific identity evidence, distinct from generic appearance
 
 
 @dataclass(frozen=True)
@@ -44,11 +45,17 @@ class MultiCandidateAssociator:
         speed: float = 0.0,
         occluded_frames: int = 0,
         gate_threshold: float | None = None,
+        identity_ref: Tuple[float, float] | None = None,
+        verify_identity: bool = False,
     ) -> AssociationResult:
         """Return the best gated candidate, or an empty result.
 
         ``gate_threshold`` overrides the configured gate for a single call;
         progressive reacquisition passes a relaxed gate as the search expands.
+        When ``verify_identity`` is set, ``identity_ref`` is the tracked
+        target's (color, shape) signature and candidates whose signature
+        deviates beyond tolerance are rejected, preventing a near lookalike
+        from hijacking the track.
         """
         gate = self.gate_threshold if gate_threshold is None else float(gate_threshold)
         covariance = np.asarray(position_covariance, dtype=float)[:2, :2]
@@ -59,6 +66,10 @@ class MultiCandidateAssociator:
         weights = self._weights(uncertainty, speed_factor, occlusion_factor)
         best: Optional[Tuple[float, float, Candidate]] = None
         for candidate in candidates:
+            if verify_identity and identity_ref is not None:
+                if abs(candidate.signature - identity_ref[0]) > 0.35 \
+                        or abs(candidate.shape - identity_ref[1]) > 0.35:
+                    continue
             innovation = np.asarray(candidate.center, dtype=float) - np.asarray(predicted_center)
             nis = float(innovation.T @ inverse @ innovation)
             if nis > gate:
