@@ -37,7 +37,7 @@ Real-time continuous visual target tracking on a resource-constrained MCU (OpenM
 
 This project proposes **UDCAT (Uncertainty-Driven Compute-Adaptive Tracking)**, which models target tracking as a closed-loop controller `State → Uncertainty → Compute → Observation → State`: uncertainty is the signal, compute is the budget, and each frame selects the visual action with the highest uncertainty reduction per unit cost, falling back to low compute once information is recovered. UDCAT is built from three mechanisms:
 
-1. **Uncertainty-driven compute-adaptive action selection** — selecting the visual processing level (local window / expanded multi-candidate / enhanced features / global reacquisition) by the benefit/cost criterion $a^* = \text{argmax}_{a}\, \text{E}[\Delta U]/C(a)$ under the budget $B_t$;
+1. **Uncertainty-driven compute-adaptive action selection** — selecting the visual processing level (local window / expanded multi-candidate / enhanced features / global reacquisition) by the benefit/cost criterion $a^* = \text{argmax}_{a}\, \dfrac{\text{E}[\Delta U]}{C(a)}$ under the budget $B_t$;
 2. **Uncertainty-aware multi-candidate association with identity verification** — fusing motion prediction, NIS, color, scale and shape evidence into state estimation, with observation-source weights adapted to the current state;
 3. **Prediction-uncertainty-driven progressive reacquisition** — progressively expanding the search region by covariance, motion and lost-observation time, recovering from short-term degradation before global reacquisition.
 
@@ -98,7 +98,7 @@ Continuous visual target tracking is a core perception capability for robotics a
 
 UDCAT defines the single-frame pipeline as a five-stage closed loop (Fig. 1):
 
-**Fig. 1: the UDCAT loop.** `State → Uncertainty → Compute → Observation → State`, with the action objective $a^* = \text{argmax}_{a}\, \text{E}[\Delta U]/C(a)$, the constraint $C(a) \leq B_t$, and the output $y_t = (c_x^{\text{off}}, \det, A)$.
+**Fig. 1: the UDCAT loop.** `State → Uncertainty → Compute → Observation → State`, with the action objective $a^* = \text{argmax}_{a}\, \dfrac{\text{E}[\Delta U]}{C(a)}$, the constraint $C(a) \leq B_t$, and the output $y_t = (c_x^{\text{off}}, \det, A)$.
 
 [![Fig. 1 — UDCAT loop](figures/udcat_fig1_method.png)](figures/udcat_fig1_method.pdf)
 
