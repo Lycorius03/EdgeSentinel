@@ -16,7 +16,7 @@ with open(os.path.join(_FIRMWARE_DIR, "deployment_manifest.yaml"), "r", encoding
 MODULES = [os.path.splitext(name)[0] for name in _MANIFEST.get("modules", [])]
 # 部署完整版（保留 from import），供插件/IDE 以 import 方式加载。
 # 注意: 不能用 build/modules 剥离版（它删除了 from import，仅适用于拼接 exec）。
-# NN 已移除（2026-08-21）：yolox_detect/oosm 归档，不再部署；data_collector/record_sequence 已加导入保护。
+# NN 已移除（2026-08-21）：yolox_detect/oosm 归档，不再部署；data_collector 已加导入保护。
 MOD_DIR = _FIRMWARE_DIR
 
 

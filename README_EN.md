@@ -154,7 +154,7 @@ After the target is lost, the system does not declare loss immediately but enter
 
 $$r_t = k\,\sqrt{\text{tr}(P_t)} + \lambda_v\,\|v_t\| + \lambda_l\,N_{\text{lost}}$$
 
-A reacquired candidate must pass both identity and motion consistency checks before rejoining the track, preventing spurious recovery. If the lost window exceeds `W_max`, the system escalates to global reacquisition (`global` action); further failure declares LOST and waits for re-initialization.
+A reacquired candidate must pass both identity and motion consistency checks before rejoining the track, preventing spurious recovery. If the lost window exceeds $W_{\max}$, the system escalates to global reacquisition (`global` action); further failure declares LOST and waits for re-initialization.
 
 ---
 
@@ -264,7 +264,7 @@ The firmware (`firmware/openmv/`) is a MicroPython port with no numpy, semantica
 
 [![Fig. 6 — NIS calibration](figures/udcat_fig6_nis_calibration.png)](figures/udcat_fig6_nis_calibration.pdf)
 
-**Findings.** Under pushed-ball dynamics the constant-velocity model has NIS p95≈15, so the gate is relaxed from the theoretical $\chi^2_{0.95}(2)=5.991$ to 15 and `R_base` is calibrated from 8 to 32. Honest note: a pushed ball is a non-stationary process, so the χ² consistency rate plateaus around 0.73 — the 0.9 target is unattainable.
+**Findings.** Under pushed-ball dynamics the constant-velocity model has NIS p95≈15, so the gate is relaxed from the theoretical $\chi^2_{0.95}(2)=5.991$ to 15 and $R_{\text{base}}$ is calibrated from 8 to 32. Honest note: a pushed ball is a non-stationary process, so the χ² consistency rate plateaus around 0.73 — the 0.9 target is unattainable.
 
 **Motion model comparison.** The second-order `MiniKF_CA` (after fixing $F P F^{\mathsf{T}}$ and covariance unpacking): gate-pass rate 0.767 vs 0.757 for CV, median |estimate−measurement| **2.02 vs 8.65px** — CA is no worse and better on the headline metrics; the PC-side grid keeps CV as default, with CA available for smoother (real-car) motion.
 
@@ -290,11 +290,11 @@ All core parameters are calibrated offline from real-device data, with calibrati
 
 | Parameter | Value | Basis |
 |---|---|---|
-| `R_base` | 32 | NIS sweep on 1312 real-device rolling-ball frames (§5.6) |
-| `tau_g` | 15 | real-device NIS p95 (theoretical χ²₀.₉₅(2)=5.991 does not hold) |
-| `W_max` | 20 | p90 recovery duration across 55 real loss events |
-| `eps_reacq` | 150 | p95 reacquisition position jump (151px) |
-| `J_max` | 60 | max inter-frame jump |
+| $R_{\text{base}}$ | 32 | NIS sweep on 1312 real-device rolling-ball frames (§5.6) |
+| $\tau_g$ | 15 | real-device NIS p95 (theoretical χ²₀.₉₅(2)=5.991 does not hold) |
+| $W_{\max}$ | 20 | p90 recovery duration across 55 real loss events |
+| $\varepsilon_{\text{reacq}}$ | 150 | p95 reacquisition position jump (151px) |
+| $J_{\max}$ | 60 | max inter-frame jump |
 | `hsv_s_min / v_min` | 40 | low-saturation ball recall under multi-light |
 | `costs_ms` | local 1 / exp 3 / enh 8 / global 15 | measured action costs |
 
@@ -348,14 +348,14 @@ PYTHONPATH=src python -m experiments.realdata --data-dir data/ball_video \
 
 ### Firmware (`firmware/openmv/`, MicroPython, no numpy)
 
-`main.py` (entry) / `mini_pipeline.py` (`MiniKF`/`MiniKF_CA`/`MiniRules`/`fuse`) / `hybrid_tracker.py` / `data_collector.py` / `camera.py` / `board_config.py` / `uart_protocol.py` / `scenarios.py` / `heartbeat.py` / `record_sequence.py` / `calib_collect.py` / `visualize_main.py`.
+`main.py` (entry) / `mini_pipeline.py` (`MiniKF`/`MiniKF_CA`/`MiniRules`/`fuse`) / `hybrid_tracker.py` / `data_collector.py` / `camera.py` / `board_config.py` / `uart_protocol.py` / `scenarios.py` / `heartbeat.py` / `calib_collect.py`.
 
 ### Tools and experiments
 
 | Directory | Responsibility |
 |---|---|
 | `tools/device/` | device ops (`openmv_repl.py` / `openmv_mcp.py`) |
-| `tools/capture/` | capture and visualization (`openmv_capture.py` / `openmv_live.py` / `grab_frame.py`) |
+| `tools/capture/` | data capture (VCP direct `openmv_capture.py`) |
 | `tools/parsing/` | parsing (`sd_parser.py` / `read_sd_frames.py`) |
 | `tools/deployment/` | deployment (`deploy_modules.py` / `deploy_firmware.py` / `build_bundle.py`) |
 | `tools/validation/` | cross-platform smoke test |
@@ -381,9 +381,6 @@ PYTHONPATH=src python -m experiments.plot_paper
 # OpenMV device operations (real device on COM9)
 OPENMV_PORT=COM9 python tools/device/openmv_repl.py probe
 OPENMV_PORT=COM9 python tools/deployment/deploy_modules.py
-
-# Sequence recording + live visualization (web acquisition platform)
-python tools/capture/openmv_live.py [port] [res] [host]
 ```
 
 On-device runtime config (`firmware/openmv/main.py` header): `RUN_MODE` (heartbeat/debug/collect), `SCENARIO` (smooth/occlusion/noise/switch/mixed), `MODE` (synthetic/real).

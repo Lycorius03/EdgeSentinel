@@ -154,7 +154,7 @@ $$P_{\text{assoc}}(j) = \sum_{k} w_k(U_t,\; \text{motion},\; \text{occlusion})\,
 
 $$r_t = k\,\sqrt{\text{tr}(P_t)} + \lambda_v\,\|v_t\| + \lambda_l\,N_{\text{lost}}$$
 
-重捕获候选须通过身份 + 运动一致性双重验证才回注轨迹，避免误恢复。当失观测超过窗口 `W_max` 时进入全局重捕获（`global` 动作），仍失败则判为 LOST 等待重新初始化。
+重捕获候选须通过身份 + 运动一致性双重验证才回注轨迹，避免误恢复。当失观测超过窗口 $W_{\max}$ 时进入全局重捕获（`global` 动作），仍失败则判为 LOST 等待重新初始化。
 
 ---
 
@@ -264,7 +264,7 @@ $$r_t = k\,\sqrt{\text{tr}(P_t)} + \lambda_v\,\|v_t\| + \lambda_l\,N_{\text{lost
 
 [![Fig. 6 — NIS 一致性标定](figures/udcat_fig6_nis_calibration.png)](figures/udcat_fig6_nis_calibration.pdf)
 
-**结论。** 恒速模型在滚动球动力学下 NIS p95≈15，门控从理论 $\chi^2_{0.95}(2)=5.991$ 放宽到 15，`R_base` 从 8 标定到 32。诚实报告：推力滚动球为非平稳过程，χ² 一致性率上限约 0.73，无法达到 0.9 的理论目标。
+**结论。** 恒速模型在滚动球动力学下 NIS p95≈15，门控从理论 $\chi^2_{0.95}(2)=5.991$ 放宽到 15，$R_{\text{base}}$ 从 8 标定到 32。诚实报告：推力滚动球为非平稳过程，χ² 一致性率上限约 0.73，无法达到 0.9 的理论目标。
 
 **运动模型对比。** 二阶模型 `MiniKF_CA`（修复 $F P F^{\mathsf{T}}$ 与协方差解包后重测）：gate 通过率 0.767 vs 恒速 0.757，中位 |估计−测量| **2.02 vs 8.65px**——CA 全面不劣且主要指标更优；PC 侧消融网格仍以恒速为默认，CA 供更平滑运动（真车直线段）验证。
 
@@ -290,11 +290,11 @@ $$r_t = k\,\sqrt{\text{tr}(P_t)} + \lambda_v\,\|v_t\| + \lambda_l\,N_{\text{lost
 
 | 参数 | 值 | 标定依据 |
 |---|---|---|
-| `R_base` | 32 | 1312 帧真机滚动球数据 NIS 扫描（§5.6） |
-| `tau_g` | 15 | 真机 NIS p95（理论 χ²₀.₉₅(2)=5.991 不适用） |
-| `W_max` | 20 | 55 次真实丢失事件 p90 恢复时长 |
-| `eps_reacq` | 150 | 真实重捕获位置跳变 p95（151px） |
-| `J_max` | 60 | 帧间跳变容忍 |
+| $R_{\text{base}}$ | 32 | 1312 帧真机滚动球数据 NIS 扫描（§5.6） |
+| $\tau_g$ | 15 | 真机 NIS p95（理论 χ²₀.₉₅(2)=5.991 不适用） |
+| $W_{\max}$ | 20 | 55 次真实丢失事件 p90 恢复时长 |
+| $\varepsilon_{\text{reacq}}$ | 150 | 真实重捕获位置跳变 p95（151px） |
+| $J_{\max}$ | 60 | 帧间跳变容忍 |
 | `hsv_s_min / v_min` | 40 | 多光照低饱和球召回标定 |
 | `costs_ms` | local 1 / exp 3 / enh 8 / global 15 | 视觉动作实测成本 |
 
@@ -348,14 +348,14 @@ PYTHONPATH=src python -m experiments.realdata --data-dir data/ball_video \
 
 ### 固件（`firmware/openmv/`，MicroPython 无 numpy）
 
-`main.py`（入口）/ `mini_pipeline.py`（`MiniKF`/`MiniKF_CA`/`MiniRules`/`fuse`）/ `hybrid_tracker.py` / `data_collector.py` / `camera.py` / `board_config.py` / `uart_protocol.py` / `scenarios.py` / `heartbeat.py` / `record_sequence.py` / `calib_collect.py` / `visualize_main.py`。
+`main.py`（入口）/ `mini_pipeline.py`（`MiniKF`/`MiniKF_CA`/`MiniRules`/`fuse`）/ `hybrid_tracker.py` / `data_collector.py` / `camera.py` / `board_config.py` / `uart_protocol.py` / `scenarios.py` / `heartbeat.py` / `calib_collect.py`。
 
 ### 工具与实验
 
 | 目录 | 职责 |
 |---|---|
 | `tools/device/` | 设备操作（`openmv_repl.py` / `openmv_mcp.py`） |
-| `tools/capture/` | 采集与可视化（`openmv_capture.py` / `openmv_live.py` / `grab_frame.py`） |
+| `tools/capture/` | 数据采集（VCP 直传 `openmv_capture.py`） |
 | `tools/parsing/` | 解析（`sd_parser.py` / `read_sd_frames.py`） |
 | `tools/deployment/` | 部署（`deploy_modules.py` / `deploy_firmware.py` / `build_bundle.py`） |
 | `tools/validation/` | 跨平台冒烟测试 |
@@ -381,9 +381,6 @@ PYTHONPATH=src python -m experiments.plot_paper
 # OpenMV 设备操作（真机串口 COM9）
 OPENMV_PORT=COM9 python tools/device/openmv_repl.py probe
 OPENMV_PORT=COM9 python tools/deployment/deploy_modules.py
-
-# 时序录制 + 实时可视化（web 采集平台）
-python tools/capture/openmv_live.py [port] [res] [host]
 ```
 
 MCU 端运行配置（`firmware/openmv/main.py` 顶部）：`RUN_MODE`（heartbeat/debug/collect）、`SCENARIO`（smooth/occlusion/noise/switch/mixed）、`MODE`（synthetic/real）。
