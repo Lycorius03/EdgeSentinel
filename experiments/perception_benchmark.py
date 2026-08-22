@@ -19,9 +19,9 @@ import cv2
 from udcat.perception import generate_candidates, segment_red
 from experiments.storage import ExperimentBatch, write_run_artifacts
 
-# Fixed HSV configuration shared by all scenarios (red double-hue band).
+# HSV configuration from the calibrated thresholds (red double-hue band).
 CONFIG = {"hsv_h_range_1": (0, 10), "hsv_h_range_2": (170, 180),
-          "hsv_s_min": 60, "hsv_v_min": 60}
+          "hsv_s_min": 40, "hsv_v_min": 40}
 
 
 def benchmark(data_dir: str, sample: int, max_side: int, out_path: str) -> dict:
