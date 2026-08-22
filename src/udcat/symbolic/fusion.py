@@ -11,8 +11,8 @@ class FusionJudge:
     def __init__(self,
                  alpha: float = 0.7,
                  J_max: float = 60,
-                 W_max: float = 5,
-                 eps_reacq: float = 20,
+                 W_max: float = 20,
+                 eps_reacq: float = 150,
                  beta: float = 0.5):
         # Initialize fusion parameters. alpha: detector-symbolic blend weight; beta: appearance score blend weight (for red ball color+shape scores). Raises ValueError if alpha or beta not in [0, 1].
         if not 0.0 <= alpha <= 1.0:

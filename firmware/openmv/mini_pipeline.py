@@ -106,7 +106,7 @@ class MiniKF:
 
 class MiniRules:
     # R1/R3/R4/R5/R6/R7 鲁棒性计算（与 PC 端 symbolic.rules 对齐的紧凑版）
-    def __init__(self, j_max=60.0, w_max=5, eps_reacq=20.0, r6_n=3,
+    def __init__(self, j_max=60.0, w_max=20, eps_reacq=150.0, r6_n=3,
                  eps_size=50.0, eps_color=0.2):
         self.j_max = j_max
         self.w_max = w_max
@@ -137,7 +137,7 @@ class MiniRules:
 
 
 def fuse(detector_conf, rho_R1, rho_R3, rho_R4, rho_R5, alpha=0.7, beta=0.5,
-         color_match=None, shape_score=None, w_max=5.0, eps_reacq=20.0):
+         color_match=None, shape_score=None, w_max=20.0, eps_reacq=150.0):
     # 融合: 硬否决(R1/R4) + 平滑融合(R3/R4/R5') + 外观分数(beta)。
     # w_max/eps_reacq 供 R3/R4 归一化（与 PC 端 fusion.FusionJudge 对齐，不再硬编码 5/20）。
     if rho_R1 < 0.0:

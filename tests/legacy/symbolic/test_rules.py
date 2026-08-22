@@ -62,20 +62,20 @@ class TestRuleEngine:
         assert not hard
 
     def test_R3_within_window(self):
-        assert self.engine.evaluate_R3(0) == 5.0
-        assert self.engine.evaluate_R3(3) == 2.0
+        assert self.engine.evaluate_R3(0) == 20.0
+        assert self.engine.evaluate_R3(3) == 17.0
 
     def test_R3_exceeded_window(self):
-        assert self.engine.evaluate_R3(5) == 0.0
-        assert self.engine.evaluate_R3(7) == -2.0
+        assert self.engine.evaluate_R3(20) == 0.0
+        assert self.engine.evaluate_R3(22) == -2.0
 
     def test_R4_normal(self):
         rho, hard = self.engine.evaluate_R4(10)
-        assert rho == 10.0
+        assert rho == 140.0
         assert not hard
 
     def test_R4_severe_hard_violation(self):
-        rho, hard = self.engine.evaluate_R4(50)
+        rho, hard = self.engine.evaluate_R4(350)
         assert hard
         assert rho < -20
 
@@ -88,9 +88,9 @@ class TestRuleEngine:
         # delta_cx = 5 → rho_R1 = 60-5 = 55
         assert result.rho_R1 == 55.0
         # frames_since_lost = 0 → rho_R3 = 5-0 = 5
-        assert result.rho_R3 == 5.0
+        assert result.rho_R3 == 20.0
         # Not a reacquisition frame → trivially satisfied = eps_reacq
-        assert result.rho_R4 == 20.0
+        assert result.rho_R4 == 150.0
         assert not result.R1_hard_violation
         assert not result.R4_hard_violation
 

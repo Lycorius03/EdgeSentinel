@@ -50,8 +50,8 @@ symbolic:
   alpha: 0.7
   beta: 0.5
   J_max: 60
-  W_max: 5
-  eps_reacq: 20
+  W_max: 20      # 2026-08-22 真机标定：5→20（55 次真实丢失中 p90 恢复时长=20 帧）
+  eps_reacq: 150 # 2026-08-22 真机标定：20→150（真实重捕获跳变 p95=151px）
   W_obs: 5
   W_confirm: 3    # 死键：无实现（仅 config 占位）
   r6_n: 3

@@ -85,8 +85,8 @@ class TestMiniFuseParity:
                           alpha=0.0, w_max=10.0, eps_reacq=30.0)
         assert conf == 0.6
 
-    def test_fuse_defaults_backward_compat(self):
-        # 不传 w_max/eps_reacq → 沿用默认 5/20（行为不变）
+    def test_fuse_calibrated_defaults(self):
+        # 不传 w_max/eps_reacq → 校准默认 20/150（2026-08-22 真机标定）
         conf, code = fuse(0.5, 10.0, 3.0, 10.0, 0.2, alpha=0.0)
-        # n_R3 = 3/5 = 0.6；n_R4 = 10/20 = 0.5 → sym = 0.2 → conf = 0.6
-        assert conf == 0.6
+        # n_R3 = 3/20 = 0.15；n_R4 = 10/150 ≈ 0.067 → sym = 0.067 → conf ≈ 0.533
+        assert abs(conf - 0.5333) < 1e-3
