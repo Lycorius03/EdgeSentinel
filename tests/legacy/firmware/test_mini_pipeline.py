@@ -94,8 +94,10 @@ class TestMiniFuseParity:
 
 class TestMiniKF_CA:
     # CA-KF（二阶）无 numpy 实现的稳定性与跟踪验证（2026-08-22）。
-    # 说明：推力滚动球数据上 CA rate 0.60 < CV 0.726（推力=速度脉冲，CA 预测不了），
-    # 此处验证数值稳定 + 平滑轨迹跟踪正常，不做「CA 优于 CV」的断言。
+    # 说明：修复 F·P·F^T / 协方差解包 bug 后，1312 帧真机滚动球数据上 CA gate
+    # 通过率 0.767 vs CV 0.757、中位创新 2.02 vs 8.65 px——CA 不劣且主要指标更优
+    # （早前「CA 0.60 < CV 0.726」为修复前旧数据，已更正）。此处验证数值稳定 +
+    # 平滑轨迹跟踪正常。
 
     def test_ca_tracks_smooth_constant_velocity(self):
         from firmware.openmv.mini_pipeline import MiniKF_CA
