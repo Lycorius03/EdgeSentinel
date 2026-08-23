@@ -54,3 +54,16 @@ def test_adaptive_gate_relaxes_and_clips() -> None:
 
 def test_firmware_config_matches_yaml() -> None:
     assert check("configs/thresholds.yaml") == []
+
+
+def test_data_collector_uses_flat_red_threshold_and_logs_components() -> None:
+    """data_collector is device-only (pyb), so guard the 2026-08-23 on-device
+    bug fixes at the source level: RED_THRESH is passed flat to find_blobs
+    (no double wrap that crashed detect_red_blob) and run() writes the
+    recomputed uncertainty components back so u_t matches the log."""
+    from pathlib import Path
+
+    source = Path("firmware/openmv/data_collector.py").read_text(encoding="utf-8")
+    assert "find_blobs([RED_THRESH]" not in source
+    assert source.count("find_blobs(RED_THRESH") >= 2
+    assert 'm["_u_components"] = tuple(comps)' in source

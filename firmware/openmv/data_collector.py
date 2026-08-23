@@ -154,8 +154,9 @@ class FrameState:
 def detect_red_blob(img):
     # mode="real" 演示检测: 红色 blob -> (cx, cy, area, detected)
     # 注意: OpenMV 5.0.0 的 blob 的 area/cx/cy 是 int 属性（非方法），
-    # 兼容旧固件用 hasattr 探测。
-    blobs = img.find_blobs([RED_THRESH], pixels_threshold=50,
+    # 兼容旧固件用 hasattr 探测。RED_THRESH 已是阈值列表，勿再套一层 []
+    # （2026-08-23 真机修复：双重包裹 find_blobs 偶发 "can't convert tuple to int"）。
+    blobs = img.find_blobs(RED_THRESH, pixels_threshold=50,
                            area_threshold=50, merge=True)
     if blobs:
         b = max(blobs, key=lambda x: (x.area if hasattr(x, "area") else x.area()))
@@ -168,7 +169,7 @@ def detect_red_blob(img):
 
 def _blob_stats(img):
     # 统计红色候选数 + 平均质量（roundness），供 U_scene 估计与 JSONL 补充字段
-    blobs = img.find_blobs([RED_THRESH], pixels_threshold=50,
+    blobs = img.find_blobs(RED_THRESH, pixels_threshold=50,
                            area_threshold=50, merge=True)
     if not blobs:
         return 0, 0.0
@@ -522,6 +523,7 @@ def run(write_sd=True, scenario=DEFAULT_SCENARIO, mode=DEFAULT_MODE,
                 scene_val = scene_uncertainty([{"quality": mean_q}] * n_cand) if n_cand else 0.0
                 comps = list(m.get("_u_components", (0.0, 0.0, 0.0, 0.0, 0.0)))
                 comps[4] = scene_val
+                m["_u_components"] = tuple(comps)   # 回写分量，保证 u_t 与分量日志一致
                 m["u_t"] = _UDSELECTOR.total(tuple(comps))
                 ud = _UDSELECTOR.select(tuple(comps), UDCAT_BUDGET_MS)
                 m["compute_action"] = ud["action"]
