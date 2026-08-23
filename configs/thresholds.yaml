@@ -148,11 +148,13 @@ hybrid:
   v2_triggers: false
 udcat:
   compute:
-    uncertainty_weights:
-    - 0.35
-    - 0.25
-    - 0.25
+    uncertainty_weights:   # 5 分量（position/motion/observation/lost/scene，计划四）
+    - 0.30
+    - 0.20
+    - 0.20
     - 0.15
+    - 0.15
+    delta_gain: 0.5        # ΔU_t 趋势增益（(U_t,ΔU_t) 联合决策）
     budget_ms: 20.0
     costs_ms:
       local: 1.0
@@ -184,9 +186,19 @@ udcat:
       - 0.1
       - 0.2
       - 0.38
+  scene:                   # U_scene=f(N_cand,N_false) 估计（计划四）
+    candidate_ref: 5.0
+    weights:
+    - 0.6
+    - 0.4
   association:
     gate_threshold: 5.991
     measurement_var: 8.0
+    adaptive_gate:         # 状态相关门限 τ_t=τ_0·f(U,Δv,U_scene)（计划四）
+      k_uncertainty: 1.0
+      k_speed: 0.02
+      k_scene: 1.0
+      tau_max: 15.0
   reacquisition:
     stage_thresholds:
     - 0

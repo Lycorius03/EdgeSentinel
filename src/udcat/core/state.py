@@ -17,6 +17,7 @@ class TrackEstimate:
     uncertainty: float
     lost_frames: int = 0
     signature: Tuple[float, float] | None = None  # tracked target (color, shape) reference
+    velocity_delta: float = 0.0  # per-frame image-plane speed change dv_t
 
     @property
     def speed(self) -> float:

@@ -1,14 +1,16 @@
 """Public orchestration boundary for one UDCAT decision cycle."""
 
 from dataclasses import dataclass
-from typing import Sequence
+from typing import Optional, Sequence
 
 from udcat.association import AssociationResult, Candidate, MultiCandidateAssociator
 from udcat.compute import ActionDecision, ComputeActionSelector
+from udcat.core.scene import scene_uncertainty
 from udcat.core.state import TrackEstimate
 from udcat.core.types import FrameDecision
 from udcat.core.uncertainty import Uncertainty
 from udcat.reacquisition import ProgressiveReacquisition, SearchWindow
+from udcat.tracking.adaptive_gate import adaptive_gate
 
 
 # Maximum search radius each compute action may afford. When a budget is too
@@ -29,6 +31,8 @@ class PipelineConfig:
     budget_ms: float = 20.0
     action_radius_caps: dict[str, float] | None = None
     verify_identity: bool = False
+    scene_config: dict[str, object] | None = None  # candidate_ref/weights for U_scene
+    gate_config: dict[str, object] | None = None  # adaptive NIS gate coefficients
 
 
 class UDCATPipeline:
@@ -46,15 +50,29 @@ class UDCATPipeline:
         self.reacquisition = reacquisition
         self.config = config or PipelineConfig()
 
-    def step(self, track: TrackEstimate, candidates: Sequence[Candidate]) -> FrameDecision:
-        """Execute one closed-loop decision cycle."""
+    def step(
+        self,
+        track: TrackEstimate,
+        candidates: Sequence[Candidate],
+        previous_total: Optional[float] = None,
+    ) -> FrameDecision:
+        """Execute one closed-loop decision cycle.
+
+        The scene-ambiguity term ``U_scene`` is estimated from the candidate
+        set and folds into the uncertainty total; the association gate relaxes
+        with state uncertainty, velocity change, and scene ambiguity.
+        """
+        scene = scene_uncertainty(candidates, **(self.config.scene_config or {}))
         uncertainty = Uncertainty(
             position=min(1.0, track.position_variance / 400.0),
             motion=min(1.0, track.speed / 100.0),
             observation=track.uncertainty,
             lost=min(1.0, track.lost_frames / 15.0),
+            scene=scene,
         )
-        action: ActionDecision = self.selector.select(uncertainty, self.config.budget_ms)
+        action: ActionDecision = self.selector.select(
+            uncertainty, self.config.budget_ms, previous_total=previous_total
+        )
         search_window: SearchWindow = self.reacquisition.window(
             track.center, track.position_variance, track.speed, track.lost_frames
         )
@@ -65,11 +83,17 @@ class UDCATPipeline:
             search_window = SearchWindow(
                 search_window.center, min(search_window.radius, cap), search_window.stage
             )
-        # Progressive reacquisition: relax the association gate with the search
-        # radius so a far reacquired target is not rejected by the tight NIS gate.
-        gate: float | None = None
+        # State-dependent gate: widen with uncertainty, motion change, and scene
+        # ambiguity; during reacquisition also allow the growing search radius.
+        gate = adaptive_gate(
+            self.associator.gate_threshold,
+            action.uncertainty,
+            track.velocity_delta,
+            scene,
+            self.config.gate_config,
+        )
         if track.lost_frames > 0:
-            gate = max(self.associator.gate_threshold, search_window.radius)
+            gate = max(gate, search_window.radius)
         association: AssociationResult = self.associator.associate(
             predicted_center=track.center,
             position_covariance=track.covariance,
@@ -84,6 +108,11 @@ class UDCATPipeline:
         )
         return FrameDecision(action, association, search_window)
 
-    def decide(self, track: TrackEstimate, candidates: Sequence[Candidate]) -> FrameDecision:
+    def decide(
+        self,
+        track: TrackEstimate,
+        candidates: Sequence[Candidate],
+        previous_total: Optional[float] = None,
+    ) -> FrameDecision:
         """Compatibility alias for :meth:`step`."""
-        return self.step(track, candidates)
+        return self.step(track, candidates, previous_total)
