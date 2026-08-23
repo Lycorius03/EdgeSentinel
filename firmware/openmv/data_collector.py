@@ -242,35 +242,30 @@ def collect_metrics(img, scenario, cfg, state, kf, rules, detector, t_frame_star
         color_match = 0.9
         shape_score = 0.8
         cv_area = meas_area
-    elif scheduler is None or tracker is None:
-        # 无混合调度（回退旧行为）：每帧模型检测 + 真实 CV
+    elif tracker is not None:
+        # UDCAT 测量（P18）：恒走 CVTracker（ROI 约束 + 动态身份签名），
+        # 替代全帧最大 blob 路径（真机证实脆弱且会锁全帧/背景）。NN 已移除，
+        # 原 HybridScheduler 触发路径退化废弃，测量不再依赖 scheduler。
+        cv = tracker.track(img)
+        meas_cx, meas_cy, meas_area, meas_det = (cv["cx"], cv["cy"],
+                                                 cv["area"], cv["found"])
+        color_match = cv["color_match"]
+        shape_score = cv["shape_score"]
+        cv_area = cv["area"]
+        detector_conf = min(color_match, shape_score)
+        state.last_cv = cv
+        sharpness = 0.5 if meas_det else 0.0
+        entropy = 0.6 if meas_det else 1.0
+        # 丢失重锚：CVTracker 连续丢失时周期性全帧探测重设 ROI（测量级渐进重捕获）
+        if not meas_det and state.no_gate_count > 0 and state.no_gate_count % 5 == 0:
+            fr = detect_red_blob(img)
+            if fr[3]:
+                tracker.set_roi_from_box((fr[0] - 25, fr[1] - 25, fr[0] + 25, fr[1] + 25))
+    else:
+        # 无 tracker（回退旧行为）：每帧全帧 CV 检测
         out = detect_real(img, detector)
         meas_cx, meas_cy, meas_area, meas_det, detector_conf = out[0:5]
         color_match, shape_score, cv_area = out[5:8]
-        sharpness = 0.5 if meas_det else 0.0
-        entropy = 0.6 if meas_det else 1.0
-    else:
-        # 混合调度: 先按上一帧 CV/KF 状态判定是否触发 NN
-        now_ms = time.ticks_ms()
-        if scheduler.should_run_nn(now_ms, state.last_cv, state.last_kf_out,
-                                   state.prev_cx, state.prev_area):
-            out = detect_real(img, detector)
-            meas_cx, meas_cy, meas_area, meas_det, detector_conf = out[0:5]
-            color_match, shape_score, cv_area = out[5:8]
-            box = out[8]
-            nn_frame = True
-            if meas_det and box is not None:
-                tracker.set_roi_from_box(box)
-            scheduler.on_nn_result(now_ms, meas_det)
-        else:
-            cv = tracker.track(img)
-            meas_cx, meas_cy, meas_area, meas_det = (cv["cx"], cv["cy"],
-                                                     cv["area"], cv["found"])
-            color_match = cv["color_match"]
-            shape_score = cv["shape_score"]
-            cv_area = cv["area"]
-            detector_conf = min(color_match, shape_score)
-            state.last_cv = cv
         sharpness = 0.5 if meas_det else 0.0
         entropy = 0.6 if meas_det else 1.0
 
@@ -310,6 +305,14 @@ def collect_metrics(img, scenario, cfg, state, kf, rules, detector, t_frame_star
                   "ellipse_major": 5.0, "ellipse_minor": 5.0, "ellipse_angle": 0.0}
 
     state.last_kf_out = kf_out
+
+    # --- ROI 跟随 KF 预测 + 渐进扩大（P18：UDCAT 测量级渐进重捕获）---
+    # 基础窗口由目标尺寸定；丢失帧越多窗口越大（贡献 3 的测量形态），
+    # 快速球逃出小窗后仍能被渐进扩大的搜索窗重新捕获。
+    if tracker is not None:
+        base_half = max(int((max(cv_area, 100.0) ** 0.5) / 2.0 * tracker.roi_pad), tracker.roi_min)
+        half = min(base_half + state.no_gate_count * 6, 160)
+        tracker.set_roi_center(kf_out["cx"], kf_out["cy"], float(half), float(half))
 
     # --- 符号层: 规则 + 融合 ---
     abs_delta_cx = abs(kf_out["cx"] - state.prev_cx)
