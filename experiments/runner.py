@@ -141,6 +141,7 @@ def _frame_record(
         "uncertainty_lost": min(1.0, lost_frames / 15.0),
         "uncertainty_total": uncertainty,
         "candidate_count": len(candidates),
+        "candidate_rejected_count": max(0, len(candidates) - (1 if observed else 0)),
         "perception_backend": "synthetic_classical_cv",
         "perception_detected": observed,
         "perception_detector_confidence": 0.90 if observed else 0.0,
@@ -244,6 +245,17 @@ def summarize(records: list[dict[str, Any]]) -> dict[str, Any]:
     recovery = [records[i + 1]["frame_index"] for i in range(len(records) - 1)
                 if records[i]["lost_frames"] > 0 and records[i + 1]["lost_frames"] == 0]
     values = lambda key: [float(r[key]) for r in records if r[key] is not None]
+    # Loss-episode durations: reacquisition time and the longest loss window.
+    episodes: list[int] = []
+    start = None
+    for index, record in enumerate(records):
+        if record["lost_frames"] > 0 and start is None:
+            start = index
+        elif record["lost_frames"] == 0 and start is not None:
+            episodes.append(index - start)
+            start = None
+    candidate_total = sum(values("candidate_count"))
+    rejected_total = sum(values("candidate_rejected_count"))
     return {"frame_count": len(records), "track_retention": sum(associated) / max(1, len(records)),
             "rmse_px": math.sqrt(sum(x * x for x in errors) / max(1, len(errors))),
             "mean_error_px": sum(errors) / max(1, len(errors)),
@@ -251,7 +263,13 @@ def summarize(records: list[dict[str, Any]]) -> dict[str, Any]:
             "lost_frame_count": sum(1 for r in records if r["lost_frames"] > 0),
             "recovery_events": len(recovery), "mean_compute_cost_ms": sum(values("compute_cost_ms")) / max(1, len(records)),
             "mean_uncertainty": sum(values("uncertainty_total")) / max(1, len(records)),
-            "mean_reacquisition_radius": sum(values("reacquisition_radius")) / max(1, len(records))}
+            "mean_reacquisition_radius": sum(values("reacquisition_radius")) / max(1, len(records)),
+            "blank_frame_rate": sum(1 for r in records if r["candidate_count"] == 0) / max(1, len(records)),
+            "false_candidate_rate": (rejected_total / candidate_total) if candidate_total > 0 else 0.0,
+            "mean_reacquisition_time": (sum(episodes) / len(episodes)) if episodes else 0.0,
+            "max_loss_duration": max(episodes, default=0),
+            "candidate_explosion_rate": sum(1 for r in records if r["candidate_count"] >= 5) / max(1, len(records)),
+            "mean_value_per_ms": sum(values("compute_value_per_ms")) / max(1, len(records))}
 
 
 def main() -> int:

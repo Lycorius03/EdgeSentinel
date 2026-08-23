@@ -16,8 +16,9 @@ from pathlib import Path
 
 EXPERIMENTS = ["b0_blob", "b1_blob_kalman", "b2_association", "b3_identity",
                "b4_adaptive_roi", "b5_progressive_reacquisition", "full_udcat"]
-METRICS = ["track_retention", "rmse_px", "lost_frame_count",
-           "mean_compute_cost_ms", "mean_uncertainty", "mean_reacquisition_radius"]
+METRICS = ["track_retention", "rmse_px", "lost_frame_count", "mean_compute_cost_ms",
+           "mean_uncertainty", "mean_reacquisition_radius", "blank_frame_rate",
+           "false_candidate_rate", "mean_reacquisition_time", "mean_value_per_ms"]
 KEY = "experiment"
 
 
@@ -103,10 +104,12 @@ def main() -> int:
     _print_group_table(report["per_scenario"], "per scenario (all experiments/budgets/seeds)")
     _print_group_table(report["per_budget"], "per budget (all experiments/scenarios/seeds)")
     print("\n=== full_udcat budget sensitivity ===")
+    budget_keys = sorted(report["budget_sensitivity_full_udcat"].get("track_retention", {}).keys(),
+                         key=lambda b: float(b))
     for metric in METRICS:
         cells = "".join(
-            f"B{b}:{_fmt(report['budget_sensitivity_full_udcat'][metric].get(b, {'n': 0}))}"
-            for b in ("5.0", "10.0", "15.0", "20.0")
+            f"B{float(b):g}:{_fmt(report['budget_sensitivity_full_udcat'][metric].get(b, {'n': 0}))}"
+            for b in budget_keys
         )
         print(f"{metric:<26}{cells}")
     return 0

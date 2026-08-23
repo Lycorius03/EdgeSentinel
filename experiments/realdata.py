@@ -45,8 +45,11 @@ PRESETS = {
                    "progressive_growth": True, "adaptive_compute": True},
 }
 
-# Scenarios (kept aligned with experiments-udcat.md).
-SCENARIOS = ["smooth", "occlusion", "switch", "noise", "mixed"]
+# Scenarios (kept aligned with experiments-udcat.md).  candidate_explosion and
+# fast_motion are the added robustness-pressure conditions (plan section 8):
+# many fake candidates, and a target that outruns the previous search window.
+SCENARIOS = ["smooth", "occlusion", "switch", "noise", "mixed",
+             "candidate_explosion", "fast_motion"]
 
 
 def load_trajectories(data_dir: str) -> list[dict]:
@@ -80,7 +83,7 @@ def _occluded(scenario: str, index: int) -> bool:
         return 45 <= index % 120 < 55
     if scenario == "switch":
         return 100 <= index % 150 < 110
-    if scenario == "noise":
+    if scenario in ("noise", "candidate_explosion", "fast_motion"):
         return False
     if scenario == "mixed":
         return (45 <= index % 120 < 55) or (100 <= index % 150 < 110)
@@ -99,7 +102,7 @@ def _candidate_set(rng: Random, cx: float, cy: float, area: float, occluded: boo
     """
     if occluded:
         return []
-    jitter = 3.0 if scenario != "noise" else 6.0
+    jitter = 3.0 if scenario not in ("noise", "fast_motion") else (6.0 if scenario == "noise" else 10.0)
     candidates = [
         Candidate((cx + rng.gauss(0.0, jitter), cy + rng.gauss(0.0, jitter)),
                   area + rng.gauss(0.0, 20.0), 0.9, 0.85),
@@ -111,6 +114,11 @@ def _candidate_set(rng: Random, cx: float, cy: float, area: float, occluded: boo
                                     rng.uniform(0.3, 0.7)))
         if rng.random() < 0.1:
             candidates.pop(0)
+    if scenario == "candidate_explosion":
+        for _ in range(8):
+            candidates.append(Candidate(
+                (cx + rng.gauss(0.0, 40.0), cy + rng.gauss(0.0, 40.0)),
+                area * rng.uniform(0.5, 2.0), rng.uniform(0.4, 0.85), rng.uniform(0.3, 0.8)))
     return candidates
 
 
@@ -256,8 +264,11 @@ def _replay_udcat(trajectory, preset, budget_ms: float, seed: int, scenario: str
         candidates: list[Candidate] = []
         if not _occluded(scenario, i):
             dist = math.hypot(gt[0] - estimate[0], gt[1] - estimate[1])
-            jitter = 3.0 if scenario != "noise" else 6.0
-            if dist <= max(prev_radius, BASE_LOCAL_RADIUS):
+            jitter = 3.0 if scenario not in ("noise", "fast_motion") else (6.0 if scenario == "noise" else 10.0)
+            # fast_motion: the target tends to outrun the previous search window
+            # (smaller effective discovery radius) and is sometimes missed.
+            discover_radius = max(prev_radius * (0.9 if scenario == "fast_motion" else 1.0), BASE_LOCAL_RADIUS)
+            if dist <= discover_radius and not (scenario == "fast_motion" and rng.random() < 0.15):
                 candidates.append(Candidate((gt[0] + rng.gauss(0.0, jitter), gt[1] + rng.gauss(0.0, jitter)),
                                             area + rng.gauss(0.0, 20.0), 0.9, 0.85, signature=0.9))
             candidates.append(Candidate((estimate[0] + 45.0, estimate[1] + 35.0), area * 1.3, 0.6, 0.5,
@@ -268,6 +279,12 @@ def _replay_udcat(trajectory, preset, budget_ms: float, seed: int, scenario: str
                                             rng.uniform(0.3, 0.7), signature=rng.uniform(0.1, 0.5)))
                 if rng.random() < 0.1 and len(candidates) > 1:
                     candidates.pop(0)
+            if scenario == "candidate_explosion":
+                for _ in range(8):
+                    candidates.append(Candidate(
+                        (gt[0] + rng.gauss(0.0, 40.0), gt[1] + rng.gauss(0.0, 40.0)),
+                        area * rng.uniform(0.5, 2.0), rng.uniform(0.4, 0.85),
+                        rng.uniform(0.3, 0.8), signature=rng.uniform(0.1, 0.5)))
         elif scenario == "switch":
             # Target occluded: a red lookalike appears at the predicted position.
             # Without identity verification (b2) it can be locked; with it (b3)
@@ -353,6 +370,70 @@ def run_grid(data_dir: str, experiments, budgets, scenarios, seeds, output_root:
             "batch_path": str(batch.path)}
 
 
+def _split_label(mode: str, holdout: str, run: str, scenario: str) -> str:
+    """Classify one run as calibration or evaluation for the isolation grid."""
+    if mode == "trajectory":
+        return "eval" if run == holdout else "calib"
+    return "eval" if scenario == holdout else "calib"
+
+
+def run_leave_one_out(data_dir: str, experiments, budgets, scenarios, seeds, output_root: str,
+                      mode: str = "trajectory") -> dict:
+    """Run the grid with Calibration/Evaluation split labels (plan section 6).
+
+    ``mode="trajectory"`` holds out one trajectory at a time as the eval set;
+    ``mode="condition"`` holds out one scenario condition.  Every run is labelled
+    ``split=calib`` or ``split=eval`` so metrics can be reported over unseen data
+    only, making the Calibration != Evaluation claim explicit.
+    """
+    trajectories = load_trajectories(data_dir)
+    batch = ExperimentBatch(output_root, f"realdata_{mode}_isolation", {
+        "kind": "leave_one_out_isolation", "mode": mode,
+        "ground_truth_status": "proxy_labels_not_human_gt", "data_dir": data_dir,
+    })
+    table: list[dict] = []
+    repeat = 0
+    holdouts = [t["run"] for t in trajectories] if mode == "trajectory" else scenarios
+    for holdout in holdouts:
+        for traj in trajectories:
+            for scenario in scenarios:
+                for experiment in experiments:
+                    for budget in budgets:
+                        for seed in seeds:
+                            split = _split_label(mode, holdout, traj["run"], scenario)
+                            records = _replay(traj["frames"], experiment, budget, seed, scenario)
+                            summary = summarize(records)
+                            summary.update({"run": traj["run"], "scenario": scenario,
+                                            "experiment": experiment, "budget_ms": budget,
+                                            "seed": seed, "holdout": holdout, "split": split})
+                            table.append(summary)
+                            repeat += 1
+                            run_dir = batch.create_run(experiment, repeat, {
+                                "source_run": traj["run"], "scenario": scenario,
+                                "budget_ms": budget, "seed": seed, "holdout": holdout, "split": split,
+                            })
+                            anomalies = {
+                                "source": "realdata_isolation_replay",
+                                "nis_over_gate_frames": [r["frame_index"] for r in records
+                                                         if r["association_nis"] is not None
+                                                         and r["association_nis"] > float(r.get("effective_gate", 5.991))],
+                            }
+                            meta = {
+                                "experiment": experiment, "source_run": traj["run"],
+                                "scenario": scenario, "budget_ms": budget, "seed": seed,
+                                "holdout": holdout, "split": split,
+                                "ground_truth_status": "proxy_labels_not_human_gt",
+                                "git_revision": _git_revision(), "python": sys.version,
+                            }
+                            meta["config_hash"] = _config_hash(meta)
+                            write_run_artifacts(run_dir, records, meta, summary, anomalies)
+    (batch.path / "isolation_summary.jsonl").write_text(
+        "\n".join(json.dumps(row, sort_keys=True) for row in table), encoding="utf-8")
+    eval_rows = [r for r in table if r["split"] == "eval"]
+    return {"mode": mode, "trajectories": [t["run"] for t in trajectories],
+            "runs": len(table), "eval_runs": len(eval_rows), "batch_path": str(batch.path)}
+
+
 def print_table(rows: list[dict], group: str, value: str) -> None:
     """Pretty-print one headline metric across experiments."""
     print(f"\n=== {group} → {value} ===")
@@ -374,11 +455,25 @@ def main() -> int:
     parser.add_argument("--scenarios", default="smooth,occlusion,mixed")
     parser.add_argument("--seeds", default="42")
     parser.add_argument("--output-root", default="experiments/runs")
+    parser.add_argument("--mode", default="grid", choices=["grid", "leave_one_out"],
+                        help="run the full grid or a leave-one-out isolation grid")
+    parser.add_argument("--leave-out", default="trajectory", choices=["trajectory", "condition"],
+                        help="isolation holdout dimension (LOTO trajectory / LCOO condition)")
     args = parser.parse_args()
     experiments = [e for e in args.experiments.split(",") if e]
     budgets = [float(b) for b in args.budgets.split(",")]
     scenarios = [s for s in args.scenarios.split(",") if s]
     seeds = [int(s) for s in args.seeds.split(",")]
+    if args.mode == "leave_one_out":
+        result = run_leave_one_out(args.data_dir, experiments, budgets, scenarios, seeds,
+                                   args.output_root, args.leave_out)
+        print(f"[realdata:{args.leave_out}] eval_runs={result['eval_runs']} batch={result['batch_path']}")
+        rows = [json.loads(line) for line in
+                (Path(result["batch_path"]) / "isolation_summary.jsonl").read_text().splitlines()]
+        eval_rows = [r for r in rows if r["split"] == "eval"]
+        for metric in ("track_retention", "rmse_px", "lost_frame_count"):
+            print_table(eval_rows, f"eval-only ({args.leave_out})", metric)
+        return 0
     result = run_grid(args.data_dir, experiments, budgets, scenarios, seeds, args.output_root)
     print(f"[realdata] trajectories={result['trajectories']} runs={result['runs']} batch={result['batch_path']}")
     rows = [json.loads(line) for line in
