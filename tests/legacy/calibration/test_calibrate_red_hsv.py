@@ -108,3 +108,53 @@ def test_load_box_sources_filters_conf():
                                min_teacher_conf=0.75)
     assert len(sources) == 1
     assert len(sources[0].boxes) == 1
+
+
+def test_calibrate_hsv_min_recall_selects_compromise():
+    # F1 最优在低召回点（s_min=140 拒低饱和球像素但拒更多背景），
+    # min_recall 约束应在 recall 达标点中选 F1 最优（放宽召回换更高可用性）
+    # 球: 高饱和红(S≈199)×600 + 低饱和红(S≈110)×200；背景: 中饱和红物(S≈129)×1500 + 灰×500。
+    # BGR 构造 (G=B → H=0 全在红区，仅 S 轴可分)。
+    pos = np.vstack([np.tile(np.array([44, 44, 200], np.uint8), (600, 1)),
+                     np.tile(np.array([114, 114, 200], np.uint8), (200, 1))])
+    neg = np.vstack([np.tile(np.array([74, 74, 150], np.uint8), (1500, 1)),
+                     np.tile(np.array([128, 128, 128], np.uint8), (500, 1))])
+    raw = calibrate_hsv(pos, neg)
+    comp = calibrate_hsv(pos, neg, min_recall=0.9)
+    assert raw["ok"] and comp["ok"]
+    # 无约束 F1 最优在低召回端（s_min 高）
+    assert raw["s_min"] >= comp["s_min"]
+    assert comp["recall"] >= 0.9
+    assert raw["recall"] < 0.9
+
+
+def test_parse_real_frame_box():
+    # 解析真机采集文件名 "f000_x_y_w_h_area.bmp" 得 blob 框
+    from udcat.calibration.calibrate_red_hsv import parse_real_frame_box
+    assert parse_real_frame_box("f012_110_111_82_79_6478.bmp") == (110, 111, 82, 79)
+    assert parse_real_frame_box("not_a_box.bmp") is None
+    assert parse_real_frame_box("f000_1_2_3.bmp") is None
+
+
+def test_load_real_frame_sources_and_calibrate():
+    # 端到端：合成真机图像（红球 + 背景红物）+ 文件名框 → 标定出能区分球的阈值
+    from udcat.calibration.calibrate_red_hsv import (
+        calibrate_real_frames, load_real_frame_sources)
+    root = _tmpdir("realcal")
+    # 图 1: 灰背景 + 中央高饱和红球
+    img1 = _make_red_target(half=30)
+    cv2.imwrite(os.path.join(root, "f000_80_80_80_80_3600.bmp"), img1)
+    # 图 2: 灰背景 + 中央红球 + 角落背景红物（同色干扰）
+    img2 = np.full((240, 240, 3), 128, np.uint8)
+    img2[100:140, 120:160] = (40, 40, 220)   # 中央球（正样本）
+    img2[40:70, 40:70] = (40, 40, 220)       # 角落红物（背景干扰）
+    cv2.imwrite(os.path.join(root, "f001_120_100_40_40_1600.bmp"), img2)
+    sources = load_real_frame_sources(root)
+    assert len(sources) == 2
+    # blob 框 (x,y,w,h) 转 BoxSource (x1,y1,x2,y2)
+    assert sources[0].boxes == [(80, 80, 160, 160)]
+    result = calibrate_real_frames(root, min_recall=0.85)
+    assert result["ok"]
+    assert result["sources"] == 2
+    assert result["f1"] > 0.3
+    assert 40 <= result["s_min"] <= 160

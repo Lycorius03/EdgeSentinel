@@ -21,8 +21,8 @@ from udcat.perception.tiers import PerceptionTier
 _DEFAULT_HSV = {
     "hsv_h_range_1": (0, 10),
     "hsv_h_range_2": (170, 180),
-    "hsv_s_min": 40,
-    "hsv_v_min": 40,
+    "hsv_s_min": 100,
+    "hsv_v_min": 60,
 }
 _DEFAULT_L1 = {"min_area": 50.0, "cost_ms": 1.0}
 _DEFAULT_L2 = {"min_circularity": 0.35, "aspect_ratio_range": (0.6, 1.4), "cost_ms": 2.0}

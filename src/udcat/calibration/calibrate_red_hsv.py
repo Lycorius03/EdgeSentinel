@@ -87,8 +87,8 @@ def sample_pixels(sources: List[BoxSource],
 
 
 def _mask_f1(pos_hsv: np.ndarray, neg_hsv: np.ndarray,
-             h_half: int, s_min: int, v_min: int) -> float:
-    # 计算候选阈值的 F1（正=球像素，负=背景像素）
+             h_half: int, s_min: int, v_min: int) -> Tuple[float, float, float]:
+    # 计算候选阈值的 (F1, precision, recall)（正=球像素，负=背景像素）
     h = pos_hsv[:, 0].astype(np.int16)
     s = pos_hsv[:, 1].astype(np.int16)
     v = pos_hsv[:, 2].astype(np.int16)
@@ -103,27 +103,78 @@ def _mask_f1(pos_hsv: np.ndarray, neg_hsv: np.ndarray,
     precision = tp / max(tp + fp, 1)
     recall = tp / max(tp + fn, 1)
     if precision + recall == 0:
-        return 0.0
-    return 2.0 * precision * recall / (precision + recall)
+        return 0.0, precision, recall
+    return 2.0 * precision * recall / (precision + recall), precision, recall
 
 
 def calibrate_hsv(pos_bgr: np.ndarray, neg_bgr: np.ndarray,
-                  grid: Optional[Dict[str, List[int]]] = None) -> Dict[str, object]:
-    # 网格搜索最大化 F1，返回最优阈值与候选排行
+                  grid: Optional[Dict[str, List[int]]] = None,
+                  min_recall: float = 0.0) -> Dict[str, object]:
+    # 网格搜索最大化 F1；min_recall>0 时在 recall 达标点中选 F1 最优（召回折中）
     g = grid if grid is not None else _DEFAULT_GRID
     if len(pos_bgr) == 0 or len(neg_bgr) == 0:
-        return {"h_half": 10, "s_min": 100, "v_min": 60, "f1": 0.0, "ok": False}
+        return {"h_half": 10, "s_min": 100, "v_min": 60, "f1": 0.0,
+                "precision": 0.0, "recall": 0.0, "ok": False}
     pos_hsv = cv2.cvtColor(pos_bgr.reshape(-1, 1, 3), cv2.COLOR_BGR2HSV).reshape(-1, 3)
     neg_hsv = cv2.cvtColor(neg_bgr.reshape(-1, 1, 3), cv2.COLOR_BGR2HSV).reshape(-1, 3)
     best: Dict[str, object] = {"f1": -1.0}
     for hh in g["h_half"]:
         for sm in g["s_min"]:
             for vm in g["v_min"]:
-                f1 = _mask_f1(pos_hsv, neg_hsv, hh, sm, vm)
+                f1, precision, recall = _mask_f1(pos_hsv, neg_hsv, hh, sm, vm)
+                if min_recall > 0.0 and recall < min_recall:
+                    continue
                 if f1 > best["f1"]:
-                    best = {"h_half": hh, "s_min": sm, "v_min": vm, "f1": float(f1)}
-    best["ok"] = best["f1"] > 0.0
+                    best = {"h_half": hh, "s_min": sm, "v_min": vm, "f1": float(f1),
+                            "precision": float(precision), "recall": float(recall)}
+    best["ok"] = bool(best["f1"] > 0.0)
+    best.setdefault("precision", 0.0)
+    best.setdefault("recall", 0.0)
     return best
+
+
+def parse_real_frame_box(filename: str) -> Optional[Tuple[int, int, int, int]]:
+    # 解析真机采集文件名 "f%03d_x_y_w_h_area.bmp" 得 blob 框 (x,y,w,h)
+    import re
+
+    m = re.match(r"f\d+_(\d+)_(\d+)_(\d+)_(\d+)(?:_\d+)?\.bmp$", filename)
+    if not m:
+        return None
+    x, y, w, h = (int(v) for v in m.groups())
+    if w <= 0 or h <= 0:
+        return None
+    return (x, y, w, h)
+
+
+def load_real_frame_sources(images_dir: str) -> List[BoxSource]:
+    # 遍历目录 BMP，解析文件名 blob 框 → BoxSource（框转 x1y1x2y2 绝对坐标）
+    sources: List[BoxSource] = []
+    for name in sorted(os.listdir(images_dir)):
+        if not name.lower().endswith(".bmp"):
+            continue
+        box = parse_real_frame_box(name)
+        if box is None:
+            continue
+        x, y, w, h = box
+        sources.append(BoxSource(image_path=os.path.join(images_dir, name),
+                                 boxes=[(x, y, x + w, y + h)]))
+    return sources
+
+
+def calibrate_real_frames(images_dir: str, config_path: Optional[str] = None,
+                          min_recall: float = 0.85,
+                          grid: Optional[Dict[str, List[int]]] = None) -> Dict[str, object]:
+    # 真机图像标定主入口：文件名框 → 采样球/背景像素 → F1 网格（recall 折中）
+    sources = load_real_frame_sources(images_dir)
+    if not sources:
+        return {"ok": False, "sources": 0}
+    pos, neg = sample_pixels(sources)
+    best = calibrate_hsv(pos, neg, grid=grid, min_recall=min_recall)
+    result = {"sources": len(sources), "pos_pixels": int(len(pos)),
+              "neg_pixels": int(len(neg)), **best}
+    if best["ok"] and config_path:
+        result["cv_supplement"] = write_thresholds(config_path, best)
+    return result
 
 
 def thresholds_dict(best: Dict[str, object]) -> Dict[str, object]:

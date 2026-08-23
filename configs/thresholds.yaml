@@ -28,8 +28,8 @@ cv_supplement:
   hsv_h_range_2:
   - 170
   - 180
-  hsv_s_min: 40   # 2026-08-22 标定：60→40（多光照低饱和球 S30-50 被 60 拒掉；像素 F1 网格未覆盖 <60）
-  hsv_v_min: 40
+  hsv_s_min: 100  # 2026-08-23 真机重标定：40→100（真机 114 帧 F1 网格 min_recall=0.85，抑制背景高饱和误检；F1 0.256→0.566、P 0.15→0.41、R 0.98→0.90）
+  hsv_v_min: 60   # 2026-08-23 真机重标定：40→60（配合 s_min 降背景误检，球 V p50=80 不受影响）
   morph_open_kernel: 3
   morph_close_kernel: 5
   fallback_ratio_threshold: 0.05   # 边缘兜底触发阈值（2026-08-22 收编）
