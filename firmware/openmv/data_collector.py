@@ -8,6 +8,7 @@
 #   "<IBHBhBH" + "f"*40 + "BBBB"
 # 依赖: scenarios.py(受控场景+GT) + mini_pipeline.py(无numpy KF/规则/融合/门控/ORU)
 # 仅 MicroPython/OpenMV 环境可运行。
+import math
 import time
 import pyb
 import os
@@ -28,6 +29,17 @@ from hybrid_tracker import CVTracker, HybridScheduler
 from board_config import (UART_NUM, BAUDRATE, DEFAULT_SCENARIO, DEFAULT_MODE,
                           DEFAULT_RUN_ID, DEFAULT_PRINT_EVERY, MODEL_PATH,
                           RED_THRESH_1, RED_THRESH_2)
+# UDCAT 无 numpy 移植 + 固件配置镜像（2026-08-23，P7）：真实 compute_action / u_t /
+# 重捕获阶段替代 JSONL 硬编码占位（与 PC 端 src/udcat 语义对齐）。
+from firmware_config import (UDCAT_COSTS, UDCAT_REDUCTIONS, UDCAT_BUDGET_MS,
+                             UNCERTAINTY_WEIGHTS, DELTA_GAIN,
+                             REACQ_THRESHOLDS, REACQ_RADIUS_GAIN, REACQ_VELOCITY_GAIN,
+                             REACQ_LOST_GAIN, REACQ_MAX_RADIUS, REACQ_LOST_AFTER)
+from udcat_mp import ActionSelector, Reacquisition, scene_uncertainty
+
+_UDSELECTOR = ActionSelector(UDCAT_COSTS, UDCAT_REDUCTIONS, UNCERTAINTY_WEIGHTS, DELTA_GAIN)
+_UDREACQ = Reacquisition(REACQ_THRESHOLDS, REACQ_RADIUS_GAIN, REACQ_VELOCITY_GAIN,
+                         REACQ_LOST_GAIN, REACQ_MAX_RADIUS, REACQ_LOST_AFTER)
 
 # --- 帧记录契约（与 tools/sd_parser.py 的 RECORD_STRUCT/FIELDS 严格一致）---
 FIELDS = [
@@ -154,6 +166,19 @@ def detect_red_blob(img):
     return 0.0, 0.0, 0, False
 
 
+def _blob_stats(img):
+    # 统计红色候选数 + 平均质量（roundness），供 U_scene 估计与 JSONL 补充字段
+    blobs = img.find_blobs([RED_THRESH], pixels_threshold=50,
+                           area_threshold=50, merge=True)
+    if not blobs:
+        return 0, 0.0
+    q = 0.0
+    for b in blobs:
+        r = b.roundness if hasattr(b, "roundness") else b.roundness()
+        q += max(0.0, min(1.0, r))
+    return len(blobs), q / len(blobs)
+
+
 def detect_real(img, detector):
     # real 模式检测：模型检测候选框 -> 框内红色 blob 颜色/形状/CV 面积。
     # 返回 (cx, cy, area, detected, conf, color_match, shape_score, cv_area, box)。
@@ -211,7 +236,6 @@ def collect_metrics(img, scenario, cfg, state, kf, rules, detector, t_frame_star
         detector_conf = 0.9 if meas_det else 0.0
         sharpness = 0.8 if meas_det else 0.0
         entropy = 0.2 if meas_det else 1.0
-        u_t = 0.3 if meas_det else 1.0
         color_match = 0.9
         shape_score = 0.8
         cv_area = meas_area
@@ -222,7 +246,6 @@ def collect_metrics(img, scenario, cfg, state, kf, rules, detector, t_frame_star
         color_match, shape_score, cv_area = out[5:8]
         sharpness = 0.5 if meas_det else 0.0
         entropy = 0.6 if meas_det else 1.0
-        u_t = 0.5 if meas_det else 1.0
     else:
         # 混合调度: 先按上一帧 CV/KF 状态判定是否触发 NN
         now_ms = time.ticks_ms()
@@ -247,7 +270,16 @@ def collect_metrics(img, scenario, cfg, state, kf, rules, detector, t_frame_star
             state.last_cv = cv
         sharpness = 0.5 if meas_det else 0.0
         entropy = 0.6 if meas_det else 1.0
-        u_t = 0.5 if meas_det else 1.0
+
+    # --- 不确定性（UDCAT 5 分量，替换硬编码占位；scene 在 JSONL 阶段补算）---
+    u_components = (
+        min(1.0, kf.P[0] / 400.0),
+        min(1.0, math.sqrt(kf.x[2] * kf.x[2] + kf.x[3] * kf.x[3]) / 100.0),
+        0.0 if meas_det else 1.0,
+        min(1.0, state.no_gate_count / 15.0),
+        0.0,
+    )
+    u_t = _UDSELECTOR.total(u_components)
     t_cv0 = time.ticks_us()
 
     # --- 跟踪 (KF) ---
@@ -342,7 +374,7 @@ def collect_metrics(img, scenario, cfg, state, kf, rules, detector, t_frame_star
         "ellipse_angle": kf_out["ellipse_angle"],
         "cv_area": cv_area, "area_diff": abs(cv_area - gt["gt_area"]) if gt["gt_visible"] else 0.0,
         "mask_ratio": color_match, "circularity": shape_score,
-        "u_t": u_t,
+        "u_t": u_t, "_u_components": u_components,
         "K_gain": 1.0 if (cfg.flags & MODULE_FLAGS["gain_sched"]) else 1.0,
         "cx_filtered": float(kf_out["cx"] - img.width() // 2),
         "color_match": color_match, "shape_score": shape_score,
@@ -484,17 +516,24 @@ def run(write_sd=True, scenario=DEFAULT_SCENARIO, mode=DEFAULT_MODE,
 
             if write_sd:
                 m["perception_backend"] = "classical_cv" if detector is None else "legacy_detector"
-                m["compute_action"] = "fixed_cv_collection"
-                m["compute_cost_ms"] = m["pipeline_ms"]
-                m["association_candidate_count"] = 1 if m["detected"] else 0
+                # UDCAT 真实 compute_action / candidate_count / U_scene / 重捕获阶段
+                n_cand, mean_q = _blob_stats(img) if mode == "real" else (
+                    (1 if m["detected"] else 0, 0.8 if m["detected"] else 0.0))
+                scene_val = scene_uncertainty([{"quality": mean_q}] * n_cand) if n_cand else 0.0
+                comps = list(m.get("_u_components", (0.0, 0.0, 0.0, 0.0, 0.0)))
+                comps[4] = scene_val
+                m["u_t"] = _UDSELECTOR.total(tuple(comps))
+                ud = _UDSELECTOR.select(tuple(comps), UDCAT_BUDGET_MS)
+                m["compute_action"] = ud["action"]
+                m["compute_cost_ms"] = ud["cost_ms"]
+                m["association_candidate_count"] = n_cand
                 m["association_nis"] = m["nis"]
                 m["association_score"] = min(m["color_match"], m["shape_score"])
                 m["association_weight_position"] = 1.0
                 m["association_weight_motion"] = 0.0
                 m["association_weight_scale"] = 0.0
                 m["association_weight_appearance"] = 0.0
-                m["reacquisition_stage"] = ("track" if m["fsm_state"] == 1 else
-                                             "reacq" if m["fsm_state"] == 3 else "lost")
+                m["reacquisition_stage"] = _UDREACQ.stage(state.no_gate_count)
                 m["decision_state"] = m["reacquisition_stage"]
                 m["output_cx_offset"] = m["cx_offset"]
                 m["output_detected"] = bool(m["detected"])

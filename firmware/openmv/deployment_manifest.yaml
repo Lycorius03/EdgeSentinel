@@ -8,6 +8,8 @@ modules:
   - hybrid_tracker.py
   - heartbeat.py
   - data_collector.py
+  - udcat_mp.py
+  - firmware_config.py
 models: []
 runtime: OpenMV H7 Plus / MicroPython
 output: /flash/main.py + /flash/lib/*.py
