@@ -1,11 +1,11 @@
 """Generate multi-candidate observations from a classical CV mask."""
 
-from typing import Mapping, Sequence
+from typing import Mapping, Optional, Sequence
 
 import numpy as np
 
 from udcat.association import Candidate
-from udcat.perception.segmentation import segment_red
+from udcat.perception.sources import ColorSource
 
 
 def generate_candidates(
@@ -13,18 +13,17 @@ def generate_candidates(
     config: Mapping[str, object],
     min_area: int = 50,
 ) -> list[Candidate]:
-    """Extract external connected components as candidate observations."""
-    import cv2
+    """Extract external connected components as candidate observations.
 
-    mask = segment_red(image_bgr, config)
-    contours, _ = cv2.findContours(mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
-    candidates: list[Candidate] = []
-    for contour in contours:
-        area = float(cv2.contourArea(contour))
-        if area < min_area:
-            continue
-        x, y, width, height = cv2.boundingRect(contour)
-        perimeter = float(cv2.arcLength(contour, True))
-        circularity = 0.0 if perimeter == 0.0 else float(4.0 * np.pi * area / perimeter**2)
-        candidates.append(Candidate((x + width / 2.0, y + height / 2.0), area, 1.0, max(0.0, min(1.0, circularity))))
-    return sorted(candidates, key=lambda candidate: candidate.area, reverse=True)
+    Backward-compatible wrapper around the L1 color source: HSV segmentation
+    followed by connected-component extraction, sorted by area descending.
+    """
+    cfg = dict(config)
+    if "cv_supplement" not in cfg:
+        cfg = {"cv_supplement": cfg}
+    levels = dict(cfg.get("perception", {}).get("levels", {}))
+    l1 = dict(levels.get("l1_color", {}))
+    l1.setdefault("min_area", min_area)
+    levels["l1_color"] = l1
+    cfg = {**cfg, "perception": {**cfg.get("perception", {}), "levels": levels}}
+    return ColorSource(cfg).detect(image_bgr)

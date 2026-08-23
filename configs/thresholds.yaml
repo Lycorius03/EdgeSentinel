@@ -1,9 +1,24 @@
 perception:
-  backend: styoloxn
-  confidence_threshold: 0.2
-  candidate_conf_threshold: 0.6
-  candidate_area_min: 100
-  candidate_area_max: 20000
+  backend: multi_source   # 2026-08-23: NN(styoloxn) 已移除，多源候选接口 L1/L2/L3（计划三）
+  levels:
+    l1_color:
+      min_area: 50
+      cost_ms: 1.0
+    l2_geometry:
+      min_circularity: 0.35
+      aspect_ratio_range:
+      - 0.6
+      - 1.4
+      cost_ms: 2.0
+    l3_feature:
+      color_weight: 0.5
+      shape_weight: 0.5
+      cost_ms: 4.0
+  action_tiers:
+    local: l1_color
+    expanded: l1_color
+    enhanced: l2_geometry
+    global: l3_feature
 cv_supplement:
   mode: color
   roi_size: 40

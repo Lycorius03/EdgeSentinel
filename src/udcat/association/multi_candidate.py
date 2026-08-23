@@ -9,13 +9,21 @@ import numpy as np
 
 @dataclass(frozen=True)
 class Candidate:
-    """A normalized visual candidate with heterogeneous evidence."""
+    """A normalized visual candidate with bbox, quality, and heterogeneous evidence.
+
+    The public contract follows ``z_i = (x, y, w, h, q, phi)``: ``center`` and
+    ``width``/``height`` give the box, ``quality`` the candidate confidence, and
+    ``(color, shape, signature)`` the phi identity evidence.
+    """
 
     center: Tuple[float, float]
     area: float
     color: float
     shape: float
     signature: float = 0.5  # target-specific identity evidence, distinct from generic appearance
+    width: float = 0.0  # bounding-box width in pixels
+    height: float = 0.0  # bounding-box height in pixels
+    quality: float = 0.5  # candidate quality q_i in [0, 1]
 
 
 @dataclass(frozen=True)
