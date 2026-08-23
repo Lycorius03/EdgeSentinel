@@ -28,7 +28,7 @@ except ImportError:
 from hybrid_tracker import CVTracker, HybridScheduler
 from board_config import (UART_NUM, BAUDRATE, DEFAULT_SCENARIO, DEFAULT_MODE,
                           DEFAULT_RUN_ID, DEFAULT_PRINT_EVERY, MODEL_PATH,
-                          RED_THRESH_1, RED_THRESH_2)
+                          RED_THRESH_1)
 # UDCAT 无 numpy 移植 + 固件配置镜像（2026-08-23，P7）：真实 compute_action / u_t /
 # 重捕获阶段替代 JSONL 硬编码占位（与 PC 端 src/udcat 语义对齐）。
 from firmware_config import (UDCAT_COSTS, UDCAT_REDUCTIONS, UDCAT_BUDGET_MS,
@@ -87,8 +87,10 @@ FLUSH_EVERY = 50                                  # 每 50 帧批量写盘一次
 BASE_DIR = "/sdcard/experiments"
 R6_N = 3                                          # R6 持续丢失确认帧数
 
-# 红色阈值来自 board_config（与 configs/thresholds.yaml 同步标定）
-RED_THRESH = [RED_THRESH_1, RED_THRESH_2]
+# 红色阈值来自 board_config（与 configs/thresholds.yaml 同步标定）。
+# 2026-08-23 教训：单紧带即可，勿传重复/过宽阈值——find_blobs 多阈值 merge=True 会把
+# 大片背景像素桥接合并成全帧 blob（det 恒 100% 但锁定全帧质心而非球，真机 diag 证实）。
+RED_THRESH = [RED_THRESH_1]
 
 # 模块开关位掩码（module_flags）
 MODULE_FLAGS = {

@@ -17,11 +17,12 @@ MODEL_PATH = "/flash/models/st_yoloxn_192_int8.tflite"
 
 # --- 红色阈值（OpenMV find_blobs 用 LAB 刻度 (Llo,Lhi,Ao,Ahi,Bo,Bhi)，L 0-100/A-B 有符号；
 #    get_statistics 实测与 OpenCV LAB 换算一致（2026-08-20）。2026-08-23 板端标定（calib_lab.py）：
-#    静态 100% 检出；但快速运动下运动模糊使球 LAB 超出紧阈值（实测 det 47%），故双阈值分工——
-#    RED_THRESH_1 紧（精度）、RED_THRESH_2 宽（运动模糊/低饱和兜底召回），find_blobs 取并集。
-#    与 PC 端 cv_supplement 的 HSV 是两套刻度，切换目标需同时改两处 ---
-RED_THRESH_1 = (12, 84, 16, 60, 0, 45)    # LAB 紧带（2026-08-23 板端标定，精度）
-RED_THRESH_2 = (12, 84, 0, 90, -10, 50)   # LAB 宽带（运动模糊/低饱和兜底召回）
+#    单紧带。教训：曾尝试 RED_THRESH_2 宽带兜底运动模糊，但 find_blobs merge=True 会把
+#    大片背景/肤色像素合并成全帧 blob——det 恒 100% 但锁定的是全帧质心而非球（真机 diag 证实：
+#    T1 单独跑球被正确紧凑锁定并随球移动，T1+T2 恒全帧）。故回退单紧带；运动模糊漏检是诚实
+#    代价，优于灾难性的全帧锁定。与 PC 端 cv_supplement 的 HSV 是两套刻度 ---
+RED_THRESH_1 = (12, 84, 16, 60, 0, 45)    # LAB 紧带（2026-08-23 板端标定）
+RED_THRESH_2 = (12, 84, 16, 60, 0, 45)    # LAB 占位（单带已覆盖，保留双阈值结构）
 
 # --- 各入口默认值（data_collector.main / main.py 未显式给时用）---
 DEFAULT_SCENARIO = "smooth"   # smooth | occlusion | noise | switch | mixed
