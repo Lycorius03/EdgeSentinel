@@ -9,7 +9,7 @@ from udcat.core.scene import scene_uncertainty
 from udcat.core.state import TrackEstimate
 from udcat.core.types import FrameDecision
 from udcat.core.uncertainty import Uncertainty
-from udcat.reacquisition import ProgressiveReacquisition, SearchWindow
+from udcat.reacquisition import ProgressiveReacquisition, ReacquisitionStage, SearchWindow
 from udcat.tracking.adaptive_gate import adaptive_gate
 
 
@@ -49,6 +49,7 @@ class UDCATPipeline:
         self.associator = associator
         self.reacquisition = reacquisition
         self.config = config or PipelineConfig()
+        self._recovery_stage: ReacquisitionStage | None = None
 
     def step(
         self,
@@ -106,6 +107,21 @@ class UDCATPipeline:
             identity_ref=track.signature,
             verify_identity=self.config.verify_identity,
         )
+        # CONFIRMING stage + recovery down-ramp: a reacquired target must be
+        # confirmed over consecutive frames and then down-shifts gradually
+        # instead of snapping back to the cheapest search level.
+        if self._recovery_stage is not None and track.lost_frames == 0:
+            next_stage = self.reacquisition.ramp(self._recovery_stage)
+            search_window = SearchWindow(search_window.center, search_window.radius, next_stage)
+            self._recovery_stage = None if next_stage is ReacquisitionStage.LOCAL else next_stage
+        elif track.lost_frames > 0 and association.candidate is not None:
+            if self.reacquisition.confirm_recovery(
+                association.candidate.signature, association.nis or 0.0, gate
+            ):
+                self._recovery_stage = ReacquisitionStage.GLOBAL
+        elif track.lost_frames > 0:
+            self.reacquisition.reset_recovery()
+            self._recovery_stage = None
         return FrameDecision(action, association, search_window)
 
     def decide(

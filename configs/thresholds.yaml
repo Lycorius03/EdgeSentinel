@@ -211,6 +211,14 @@ udcat:
     velocity_gain: 1.0
     lost_gain: 6.0
     max_radius: 320.0
+    lost_after: 30        # 超过该丢失帧数进入 LOST（修复 LOST 不可达）
+    confirm_frames: 3     # CONFIRMING：身份+运动双验证连续通过帧数（细化 §14）
+    confirm_threshold: 0.5
+    recovery_ramp:        # 恢复下坡迟滞（细化 §13）：不立即回最廉档
+    - global_reacq
+    - regional_reacq
+    - local_reacq
+    - track
 hardware:
   # 硬件相关成本 C(a,H)（计划五）：base = udcat.compute.costs_ms（OpenMV H7 Plus 标定）
   # scale_factors 相对 base 做比例/非均匀缩放，模拟不同 MCU 性能（fast_roi = ROI 快/全局慢）
