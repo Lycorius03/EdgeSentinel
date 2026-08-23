@@ -16,7 +16,7 @@ class RuleEngine:
 
         self._J_max = float(cfg.get("J_max", 60))
         self._W_max = float(cfg.get("W_max", 20))
-        self._eps_reacq = float(cfg.get("eps_reacq", 150))
+        self._eps_reacq = float(cfg.get("eps_reacq", 90))
         self._r6_n = int(cfg.get("r6_n", 3))
         self._eps_size = float(cfg.get("eps_size", 50.0))
         self._eps_color = float(cfg.get("eps_color", 0.2))

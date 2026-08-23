@@ -86,10 +86,10 @@ class TestMiniFuseParity:
         assert conf == 0.6
 
     def test_fuse_calibrated_defaults(self):
-        # 不传 w_max/eps_reacq → 校准默认 20/150（2026-08-22 真机标定）
+        # 不传 w_max/eps_reacq → 校准默认 20/90（2026-08-23 静止遮挡口径重标定）
         conf, code = fuse(0.5, 10.0, 3.0, 10.0, 0.2, alpha=0.0)
-        # n_R3 = 3/20 = 0.15；n_R4 = 10/150 ≈ 0.067 → sym = 0.067 → conf ≈ 0.533
-        assert abs(conf - 0.5333) < 1e-3
+        # n_R3 = 3/20 = 0.15；n_R4 = 10/90 ≈ 0.111 → sym = 0.111 → conf ≈ 0.556
+        assert abs(conf - 0.5556) < 1e-3
 
 
 class TestMiniKF_CA:

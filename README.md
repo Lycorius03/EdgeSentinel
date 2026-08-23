@@ -295,7 +295,7 @@ $$r_t = k\,\sqrt{\text{tr}(P_t)} + \lambda_v\,\|v_t\| + \lambda_l\,N_{\text{lost
 | $R_{\text{base}}$ | 32 | 1312 帧真机滚动球数据 NIS 扫描（§5.6） |
 | $\tau_g$ | 15 | 真机 NIS p95（理论 χ²₀.₉₅(2)=5.991 不适用） |
 | $W_{\max}$ | 20 | 55 次真实丢失事件 p90 恢复时长 |
-| $\varepsilon_{\text{reacq}}$ | 150 | 真实重捕获位置跳变 p95（151px） |
+| $\varepsilon_{\text{reacq}}$ | 90 | run_102 长遮挡 31 段重捕获跳变 p95=60px，取 1.5× 裕量（2026-08-23 重标定） |
 | $J_{\max}$ | 60 | 帧间跳变容忍 |
 | `hsv_s_min / v_min` | 40 | 多光照低饱和球召回标定 |
 | `costs_ms` | local 1 / exp 3 / enh 8 / global 15 | 视觉动作实测成本 |

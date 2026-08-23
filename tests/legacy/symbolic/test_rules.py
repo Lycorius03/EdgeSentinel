@@ -71,7 +71,7 @@ class TestRuleEngine:
 
     def test_R4_normal(self):
         rho, hard = self.engine.evaluate_R4(10)
-        assert rho == 140.0
+        assert rho == 80.0
         assert not hard
 
     def test_R4_severe_hard_violation(self):
@@ -90,7 +90,7 @@ class TestRuleEngine:
         # frames_since_lost = 0 → rho_R3 = 5-0 = 5
         assert result.rho_R3 == 20.0
         # Not a reacquisition frame → trivially satisfied = eps_reacq
-        assert result.rho_R4 == 150.0
+        assert result.rho_R4 == 90.0
         assert not result.R1_hard_violation
         assert not result.R4_hard_violation
 
