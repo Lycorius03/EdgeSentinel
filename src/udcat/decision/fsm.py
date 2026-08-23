@@ -26,7 +26,7 @@ class FSMManager:
     # --- Construction ---
 
     def __init__(self, config: Dict[str, Any]) -> None:
-        # Initialise the FSM from project configuration, reading decision.conf_threshold_low and decision.conf_threshold_mid from config with fallbacks 0.3/0.6 respectively; config is the full project configuration dict (see common.config_loader.load_config).
+        # Initialise the FSM from project configuration, reading decision.conf_threshold_low and decision.conf_threshold_mid from config with fallbacks 0.3/0.6 respectively; config is the full project configuration dict (see udcat.core.config.load_config).
         decision_cfg = config.get("decision", {})
 
         self.conf_threshold_low = float(

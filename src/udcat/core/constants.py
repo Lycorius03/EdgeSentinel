@@ -1,9 +1,10 @@
 # common.constants - Physical and mathematical constants for EdgeSentinel (created 2026-07-21, last modified 2026-07-21)
 import numpy as np
 
-# HSV ranges for red color detection (two wraps around 0/360)
-RED_HSV_RANGE_1: tuple = ((0, 40, 30), (10, 255, 255))
-RED_HSV_RANGE_2: tuple = ((170, 40, 30), (180, 255, 255))
+# HSV ranges for red color detection (two wraps around 0/360).
+# S/V aligned to thresholds.yaml cv_supplement (2026-08-23 标定值 40/40).
+RED_HSV_RANGE_1: tuple = ((0, 40, 40), (10, 255, 255))
+RED_HSV_RANGE_2: tuple = ((170, 40, 40), (180, 255, 255))
 
 # Default image dimensions (OpenMV OV2640 QVGA)
 IMAGE_WIDTH: int = 320

@@ -9,10 +9,10 @@ import cv2
 import numpy as np
 
 
-# Placeholder HSV thresholds — to be calibrated against red ball data
-_DEFAULT_LOWER_1 = np.array([0, 102, 77])
+# HSV thresholds aligned to thresholds.yaml cv_supplement (2026-08-23 标定值 40/40)
+_DEFAULT_LOWER_1 = np.array([0, 40, 40])
 _DEFAULT_UPPER_1 = np.array([10, 255, 255])
-_DEFAULT_LOWER_2 = np.array([170, 102, 77])
+_DEFAULT_LOWER_2 = np.array([170, 40, 40])
 _DEFAULT_UPPER_2 = np.array([180, 255, 255])
 
 

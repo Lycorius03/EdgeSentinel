@@ -103,50 +103,7 @@ apf:
   attractive_gain: 1.0
   repulsive_gain: 100.0
   influence_distance: 50.0
-distillation:
-  teacher_model: data/teacher/yolo12x.pt
-  teacher_backend: yolo
-  teacher_imgsz: 1536
-  teacher_conf_floor: 0.1
-  device: 0
-  teacher_conf_high: 0.7
-  teacher_conf_low: 0.25
-  color_high: 0.65
-  color_low: 0.2
-  weight_floor: 0.1
-  hard_neg_sampling_ratio: 0.5
-  hard_neg_loss_weight: 0.5
-  background_loss_weight: 0.3
-  max_infer_side: 2048
-  split_ratios:
-  - 0.7
-  - 0.15
-  - 0.15
-  duplicate_hash_threshold: 0.92
-  seed: 42
-  lora_rank: 16
-  lora_alpha: 16.0
-  color_jitter: 1.0
-  jitter_h: 5
-  jitter_s: 0.1
-  jitter_v: 0.15
-  flip_aug: 1.0
-  ciou_lambda: 0.5
-  stage1_epochs: 6
-  stage1_lr: 0.001
-  stage2_epochs: 3
-  stage2_lr: 0.0001
-hybrid:
-  schedule: trigger
-  nn_period_ms: 700
-  nn_min_gap_ms: 400
-  roi_pad: 1.5
-  roi_min: 24
-  cv_conf_min: 0.35
-  cv_conf_fail_frames: 3
-  nn_miss_max: 2
-  v2_triggers: false
-udcat:
+udcat:   # 2026-08-23: distillation/hybrid NN 遗留节已移除（NN 感知已删除，无消费）
   compute:
     uncertainty_weights:   # 5 分量（position/motion/observation/lost/scene，计划四）
     - 0.30

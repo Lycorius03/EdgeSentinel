@@ -21,7 +21,7 @@ class FiveLayerFilter:
     )
 
     def __init__(self, config: Dict[str, Any]) -> None:
-        # Initialise all five filter layers from a configuration dict with nested decision/control sections; config is from udcat.core.config_loader.load_config().
+        # Initialise all five filter layers from a configuration dict with nested decision/control sections; config is from udcat.core.config.load_config().
 
         decision_cfg = config.get("decision", {})
         control_cfg = config.get("control", {})
