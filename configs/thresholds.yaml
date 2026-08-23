@@ -211,3 +211,14 @@ udcat:
     velocity_gain: 1.0
     lost_gain: 6.0
     max_radius: 320.0
+hardware:
+  # 硬件相关成本 C(a,H)（计划五）：base = udcat.compute.costs_ms（OpenMV H7 Plus 标定）
+  # scale_factors 相对 base 做比例/非均匀缩放，模拟不同 MCU 性能（fast_roi = ROI 快/全局慢）
+  scale_factors:
+    fast: 0.5
+    slow: 2.0
+    fast_roi:
+      local: 0.5
+      expanded: 0.25
+      enhanced: 1.0
+      global: 1.0
