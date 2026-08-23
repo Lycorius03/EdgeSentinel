@@ -16,10 +16,11 @@ IMG_H = 240           # QVGA 高
 MODEL_PATH = "/flash/models/st_yoloxn_192_int8.tflite"
 
 # --- 红色阈值（OpenMV find_blobs 用 LAB 刻度 (Llo,Lhi,Ao,Ahi,Bo,Bhi)，L 0-100/A-B 有符号；
-#    get_statistics 实测与 OpenCV LAB 换算一致（2026-08-20）。标定自 run_2 红球帧 98% 检出率，
+#    get_statistics 实测与 OpenCV LAB 换算一致（2026-08-20）。2026-08-23 板端标定（calib_lab.py，
+#    红球居中 15 帧网格搜索）：A_lo 8→16、B_lo -2→0 收紧（100% 检出 + 平均候选 1.4，减少伪候选），
 #    与 PC 端 cv_supplement 的 HSV 是两套刻度，切换目标需同时改两处 ---
-RED_THRESH_1 = (12, 84, 8, 57, -2, 35)    # LAB 红球全范围（A≥8 覆盖红球主体，多候选评分选真球）
-RED_THRESH_2 = (12, 84, 8, 57, -2, 35)    # LAB 占位（单阈值已覆盖，保留双阈值结构）
+RED_THRESH_1 = (12, 84, 16, 60, 0, 45)    # LAB 红球（2026-08-23 板端标定）
+RED_THRESH_2 = (12, 84, 16, 60, 0, 45)    # LAB 占位（单阈值已覆盖，保留双阈值结构）
 
 # --- 各入口默认值（data_collector.main / main.py 未显式给时用）---
 DEFAULT_SCENARIO = "smooth"   # smooth | occlusion | noise | switch | mixed
