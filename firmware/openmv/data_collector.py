@@ -375,6 +375,7 @@ def collect_metrics(img, scenario, cfg, state, kf, rules, detector, t_frame_star
         "ellipse_angle": kf_out["ellipse_angle"],
         "cv_area": cv_area, "area_diff": abs(cv_area - gt["gt_area"]) if gt["gt_visible"] else 0.0,
         "mask_ratio": color_match, "circularity": shape_score,
+        "measure_cx": float(meas_cx), "measure_cy": float(meas_cy),
         "u_t": u_t, "_u_components": u_components,
         "K_gain": 1.0 if (cfg.flags & MODULE_FLAGS["gain_sched"]) else 1.0,
         "cx_filtered": float(kf_out["cx"] - img.width() // 2),

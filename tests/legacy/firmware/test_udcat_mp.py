@@ -67,3 +67,6 @@ def test_data_collector_uses_flat_red_threshold_and_logs_components() -> None:
     assert "find_blobs([RED_THRESH]" not in source
     assert source.count("find_blobs(RED_THRESH") >= 2
     assert 'm["_u_components"] = tuple(comps)' in source
+    # Raw measurement positions are logged for eps_reacq-style calibration.
+    assert '"measure_cx": float(meas_cx)' in source
+    assert '"measure_cy": float(meas_cy)' in source
