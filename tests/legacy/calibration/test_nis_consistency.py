@@ -68,3 +68,47 @@ class TestNisConsistencyAnalyzer:
     def test_empty_sequence(self):
         out = NisConsistencyAnalyzer().evaluate([])
         assert out["status"] == "NO_DATA"
+
+
+class TestJsonlEntry:
+    # 真机 frame_log.jsonl → NIS 序列（排除重捕获硬编码 NIS=0）→ 一致性判定
+
+    def test_load_nis_from_jsonl_drops_recapture_and_lost(self):
+        # 合成 JSONL：50 正常帧 + 10 重捕获帧(NIS=0) + 1 丢失帧(detected=0)
+        import json
+        import os
+        import tempfile
+
+        path = tempfile.mktemp(suffix=".jsonl")
+        try:
+            with open(path, "w", encoding="utf-8") as f:
+                for i in range(50):
+                    f.write(json.dumps({"detected": 1, "nis": 0.5 + i % 5}) + "\n")
+                for _ in range(10):
+                    f.write(json.dumps({"detected": 1, "nis": 0.0}) + "\n")
+                f.write(json.dumps({"detected": 0, "nis": 0.0}) + "\n")
+            from udcat.calibration.nis_consistency import load_nis_from_jsonl
+            seq = load_nis_from_jsonl(path)
+            assert len(seq) == 50
+            assert all(n > 0.05 for n in seq)
+        finally:
+            os.remove(path)
+
+    def test_analyze_jsonl_consistent(self):
+        # 合成一致 NIS（均值 3、p95<5.991 附近）→ 判定不报警
+        import json
+        import os
+        import tempfile
+
+        path = tempfile.mktemp(suffix=".jsonl")
+        try:
+            with open(path, "w", encoding="utf-8") as f:
+                for i in range(200):
+                    f.write(json.dumps({"detected": 1, "nis": 1.0 + (i % 30) / 6.0}) + "\n")
+            from udcat.calibration.nis_consistency import analyze_jsonl
+            r = analyze_jsonl(path)
+            assert r["n_frames"] == 200
+            assert r["status"] in ("CONSISTENT", "TAU_NEEDS_RECAL")
+            assert r["tau_g_recommended"] > 0.0
+        finally:
+            os.remove(path)

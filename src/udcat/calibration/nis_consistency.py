@@ -104,3 +104,38 @@ def load_nis_from_csv(path: str, column: str = "nis") -> List[float]:
             if raw is not None and raw != "":
                 values.append(float(raw))
     return values
+
+
+def load_nis_from_jsonl(path: str, drop_recapture: bool = True,
+                        recapture_nis_max: float = 0.05) -> List[float]:
+    # 从真机 frame_log.jsonl 提取 NIS（仅 detected=1 帧）；drop_recapture 排除
+    # 重捕获硬编码 NIS=0（recapture_correction 设 0，不参与一致性统计）
+    import json
+
+    seq: List[float] = []
+    with open(path, encoding="utf-8") as f:
+        for line in f:
+            line = line.strip()
+            if not line:
+                continue
+            rec = json.loads(line)
+            if rec.get("detected") != 1 or rec.get("nis") is None:
+                continue
+            n = float(rec["nis"])
+            if drop_recapture and n <= recapture_nis_max:
+                continue
+            seq.append(n)
+    return seq
+
+
+def analyze_jsonl(path: str, drop_recapture: bool = True,
+                  chi2_low: float = CHI2_LOW, chi2_high: float = CHI2_HIGH,
+                  min_rate: float = DEFAULT_MIN_RATE,
+                  max_rel_dev: float = DEFAULT_MAX_REL_DEV) -> dict:
+    # 真机 JSONL 一致性一键诊断：load（排除重捕获帧）→ NisConsistencyAnalyzer 判定
+    analyzer = NisConsistencyAnalyzer(chi2_low, chi2_high, min_rate, max_rel_dev)
+    seq = load_nis_from_jsonl(path, drop_recapture)
+    result = analyzer.evaluate(seq)
+    result["n_frames"] = len(seq)
+    result["jsonl"] = path
+    return result
